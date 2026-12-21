@@ -1,0 +1,37 @@
+import http from 'node:http';
+import { createApp } from './app.js';
+import { connectDatabase, disconnectDatabase } from './config/db.js';
+import { env } from './config/env.js';
+import { initializeSocketServer } from './sockets/index.js';
+
+const startServer = async (): Promise<void> => {
+  const app = createApp();
+  const httpServer = http.createServer(app);
+  const io = initializeSocketServer(httpServer);
+
+  await connectDatabase();
+
+  httpServer.listen(env.port, () => {
+    console.log(
+      `[server] Krikbuzz Live backend running in ${env.nodeEnv} mode at http://localhost:${env.port}`
+    );
+  });
+
+  const shutdown = (signal: string): void => {
+    console.log(`[server] Received ${signal}. Shutting down gracefully...`);
+    io.close(() => {
+      httpServer.close(async () => {
+        await disconnectDatabase();
+        process.exit(0);
+      });
+    });
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+};
+
+startServer().catch((error) => {
+  console.error('[server] Fatal startup error:', error);
+  process.exit(1);
+});
