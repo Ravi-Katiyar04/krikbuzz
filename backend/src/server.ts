@@ -2,6 +2,7 @@ import http from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
+import { seedDemoData } from './scripts/seedData.js';
 import { initializeSocketServer } from './sockets/index.js';
 
 const startServer = async (): Promise<void> => {
@@ -9,7 +10,18 @@ const startServer = async (): Promise<void> => {
   const httpServer = http.createServer(app);
   const io = initializeSocketServer(httpServer);
 
-  await connectDatabase();
+  const dbConnected = await connectDatabase();
+  if (dbConnected && env.mongodbAutoSeed) {
+    try {
+      const summary = await seedDemoData();
+      console.log(
+        `[seed] Auto-seeded demo match "${summary.matchId}" (${summary.ballsSeeded} balls)`
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[seed] Auto-seed skipped due to error: ${message}`);
+    }
+  }
 
   httpServer.listen(env.port, () => {
     console.log(
