@@ -50,7 +50,23 @@ const ballRunsSchema = new Schema<BallRuns>(
   {
     batter: { type: Number, required: true, min: 0, validate: Number.isInteger },
     extras: { type: Number, default: 0, min: 0, validate: Number.isInteger },
-    total: { type: Number, required: true, min: 0, validate: Number.isInteger },
+    total: {
+      type: Number,
+      required: true,
+      min: 0,
+      validate: [
+        {
+          validator: Number.isInteger,
+          message: 'runs.total must be an integer',
+        },
+        {
+          validator: function (this: BallRuns, value: number) {
+            return value === this.batter + this.extras;
+          },
+          message: 'runs.total must equal runs.batter + runs.extras',
+        },
+      ],
+    },
   },
   { _id: false }
 );
@@ -141,6 +157,12 @@ const ballSchema = new Schema<IBall>(
     },
     wicket: {
       type: wicketSchema,
+      validate: {
+        validator: function (this: IBall, value: WicketInfo | undefined) {
+          return !this.isWicket || value !== undefined;
+        },
+        message: 'wicket details are required when isWicket is true',
+      },
     },
     commentary: {
       type: String,
@@ -171,9 +193,6 @@ const ballSchema = new Schema<IBall>(
 );
 
 ballSchema.pre('validate', function (next) {
-  if (this.runs && this.runs.total !== this.runs.batter + this.runs.extras) {
-    this.invalidate('runs.total', 'runs.total must equal runs.batter + runs.extras');
-  }
   if (this.isWicket && !this.wicket) {
     this.invalidate('wicket', 'wicket details are required when isWicket is true');
   }

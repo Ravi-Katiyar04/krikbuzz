@@ -2,16 +2,17 @@
 
 **Krikbuzz Live** is a full-stack, real-time cricket platform built with a clean separation between frontend and backend services.
 
-> **Current Status:** Phase 1 complete — Project Setup & Architecture foundation.
+> **Current Status:** Phase 2 complete — Scalable backend API, MongoDB/Mongoose models, demo seed data, validation, pagination, and automated backend tests.
 
 ## Tech Stack
 
 | Layer | Technologies |
 | --- | --- |
 | **Frontend** | Next.js (App Router), React, TypeScript, Tailwind CSS |
-| **Backend** | Node.js, Express, TypeScript, Helmet, CORS |
-| **Database** | MongoDB, Mongoose |
-| **Real-time** | Socket.IO |
+| **Backend** | Node.js, Express 5, TypeScript, Zod, Helmet, CORS |
+| **Database** | MongoDB, Mongoose 8 |
+| **Real-time** | Socket.IO (initialized in Phase 1; events planned in later phases) |
+| **Testing** | Vitest, Supertest |
 | **Tooling** | ESLint (flat config), Prettier, `tsx` |
 
 ## Project Structure
@@ -30,17 +31,27 @@ krikbuzz/
 │   ├── postcss.config.mjs
 │   ├── tsconfig.json
 │   └── package.json
-├── backend/                    # Express + TypeScript + Socket.IO API server
+├── backend/                    # Express + TypeScript + MongoDB API server
 │   ├── src/
-│   │   ├── config/             # Env validation & MongoDB connection
-│   │   ├── middleware/         # 404 & centralized error handlers
-│   │   ├── routes/             # REST API routes (/api/health)
-│   │   ├── sockets/            # Socket.IO server initialization
-│   │   ├── app.ts              # Express app configuration
-│   │   └── server.ts           # HTTP server bootstrap & graceful shutdown
+│   │   ├── config/             # Env parsing & MongoDB/Mongoose connection
+│   │   ├── controllers/        # Thin HTTP controllers
+│   │   ├── middleware/         # Validation, 404 & centralized error handlers
+│   │   ├── models/             # User, Match, Ball, Prediction, ChatMessage
+│   │   ├── routes/             # /api/health, /api/matches
+│   │   ├── scripts/            # Idempotent seed runner & demo dataset
+│   │   ├── services/           # Match & Ball business logic
+│   │   ├── sockets/            # Socket.IO server setup (Phase 1)
+│   │   ├── utils/              # ApiError, asyncHandler, pagination helpers
+│   │   ├── validators/         # Zod request validation schemas
+│   │   ├── app.ts              # Express app factory
+│   │   └── server.ts           # HTTP bootstrap & graceful shutdown
+│   ├── tests/
+│   │   ├── api/                # Supertest API tests
+│   │   └── unit/               # Unit tests (models, validators, services, errors)
 │   ├── .env.example
 │   ├── eslint.config.mjs
 │   ├── tsconfig.json
+│   ├── vitest.config.mts
 │   └── package.json
 ├── .gitignore
 ├── .prettierignore
@@ -54,7 +65,8 @@ krikbuzz/
 
 - **Node.js** `>= 20.x` (verified with `v24.13.0`)
 - **npm** `>= 10.x`
-- **MongoDB** (local instance or MongoDB Atlas URI — optional during Phase 1 startup; the server logs a warning and still serves `/api/health` if MongoDB is unreachable)
+- **MongoDB** (local MongoDB Community Server or MongoDB Atlas URI)
+  - Note: If MongoDB is temporarily unreachable at startup, the server logs a warning and continues serving `GET /api/health` (`{"status":"ok"}`), while database-backed `/api/matches*` routes respond with HTTP `503`.
 
 ## Setup Instructions
 
@@ -91,21 +103,38 @@ cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env.local
 ```
 
-Default values:
+Backend environment variables (`backend/.env`):
 
-- **Backend (`backend/.env`):**
-  - `NODE_ENV=development`
-  - `PORT=5000`
-  - `CLIENT_ORIGIN=http://localhost:3000`
-  - `MONGODB_URI=mongodb://127.0.0.1:27017/krikbuzz_live`
-  - `SOCKET_CORS_ORIGIN=http://localhost:3000`
-- **Frontend (`frontend/.env.local`):**
-  - `NEXT_PUBLIC_API_URL=http://localhost:5000`
-  - `NEXT_PUBLIC_SOCKET_URL=http://localhost:5000`
+| Variable | Default | Description |
+| --- | --- | --- |
+| `NODE_ENV` | `development` | Runtime environment (`development` / `production`) |
+| `PORT` | `5000` | HTTP port for the Express API server |
+| `CLIENT_ORIGIN` | `http://localhost:3000` | Comma-separated allowed CORS origins |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017/krikbuzz_live` | MongoDB connection string (never commit secrets) |
+| `MONGODB_DB_NAME` | `krikbuzz_live` | Target database name |
+| `MONGODB_SERVER_SELECTION_TIMEOUT_MS` | `5000` | Connection selection timeout (ms) |
+| `MONGODB_MAX_POOL_SIZE` | `10` | Mongoose connection pool size |
+| `MONGODB_AUTO_SEED` | `false` | If `true`, idempotently seeds the `demo` match on startup when connected |
+| `DEFAULT_PAGE_LIMIT` | `20` | Default pagination page size |
+| `MAX_PAGE_LIMIT` | `100` | Maximum allowed pagination page size |
+| `SOCKET_CORS_ORIGIN` | `http://localhost:3000` | Allowed Socket.IO CORS origins |
 
-### 3. Run in Development
+Frontend environment variables (`frontend/.env.local`):
 
-Start both apps in separate terminals:
+- `NEXT_PUBLIC_API_URL=http://localhost:5000`
+- `NEXT_PUBLIC_SOCKET_URL=http://localhost:5000`
+
+### 3. Seed Demo Data
+
+With MongoDB running and `MONGODB_URI` configured in `backend/.env`, run the idempotent seed script to create the `demo` match (`India vs Australia — 1st T20I`), 12 sequential balls (`seq: 1..12`), sample users, a prediction, and a chat message:
+
+```bash
+npm run seed:backend
+# or inside backend/:
+npm run seed
+```
+
+### 4. Run in Development
 
 ```bash
 # Terminal 1 — Backend (http://localhost:5000)
@@ -115,16 +144,34 @@ npm run dev:backend
 npm run dev:frontend
 ```
 
-### 4. Verify Health Endpoint
+### 5. Run Backend Tests
+
+```bash
+npm run test:backend
+# or inside backend/:
+npm test
+```
+
+## Backend API Endpoints (Phase 2)
+
+| Method | Endpoint | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Health check returning `{"status":"ok"}` |
+| `GET` | `/api/matches` | Paginated match list (`page`, `limit`, `status`, `format`) |
+| `GET` | `/api/matches/:id` | Match details by slug (e.g., `demo`) or MongoDB ObjectId |
+| `GET` | `/api/matches/:id/balls` | Paginated ball-by-ball feed ordered by `seq` asc (`since`, `page`, `limit`) |
+
+Example health check:
 
 ```bash
 curl http://localhost:5000/api/health
+# {"status":"ok"}
 ```
 
-Expected response (`200 OK`):
+Example match balls cursor fetch:
 
-```json
-{"status":"ok"}
+```bash
+curl "http://localhost:5000/api/matches/demo/balls?since=8&limit=10"
 ```
 
 ## Available Scripts
@@ -134,7 +181,9 @@ Expected response (`200 OK`):
 | `npm run install:all` | Install dependencies for both `backend` and `frontend` |
 | `npm run dev:backend` | Run Express backend with hot reload (`tsx watch`) |
 | `npm run dev:frontend` | Run Next.js frontend dev server |
-| `npm run build` | Type-check/compile backend and build frontend |
+| `npm run seed:backend` | Idempotently seed the `demo` match and sample records |
+| `npm run test:backend` | Run Vitest unit & API tests for the backend |
+| `npm run build` | Compile backend and build frontend |
 | `npm run lint` | Run ESLint in both packages |
 | `npm run typecheck` | Run TypeScript checks in both packages |
 | `npm run format` | Format source files with Prettier |
