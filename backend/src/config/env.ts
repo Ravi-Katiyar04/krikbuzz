@@ -2,9 +2,15 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const parsePort = (value: string | undefined, fallback: number): number => {
+const parsePositiveInt = (value: string | undefined, fallback: number, max?: number): number => {
   const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed > 0 && parsed <= 65535 ? parsed : fallback;
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    return fallback;
+  }
+  if (max !== undefined && parsed > max) {
+    return max;
+  }
+  return parsed;
 };
 
 const parseOrigins = (value: string | undefined, fallback: string): string[] => {
@@ -15,10 +21,27 @@ const parseOrigins = (value: string | undefined, fallback: string): string[] => 
     .filter(Boolean);
 };
 
+const parseBoolean = (value: string | undefined, fallback: boolean): boolean => {
+  if (value === undefined || value.trim() === '') {
+    return fallback;
+  }
+  return value.toLowerCase() === 'true' || value === '1';
+};
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
-  port: parsePort(process.env.PORT, 5000),
+  port: parsePositiveInt(process.env.PORT, 5000, 65535),
   clientOrigins: parseOrigins(process.env.CLIENT_ORIGIN, 'http://localhost:3000'),
   mongodbUri: process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/krikbuzz_live',
+  mongodbDbName: process.env.MONGODB_DB_NAME || undefined,
+  mongodbServerSelectionTimeoutMs: parsePositiveInt(
+    process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
+    5000,
+    60000
+  ),
+  mongodbMaxPoolSize: parsePositiveInt(process.env.MONGODB_MAX_POOL_SIZE, 10, 100),
+  mongodbAutoSeed: parseBoolean(process.env.MONGODB_AUTO_SEED, false),
   socketCorsOrigins: parseOrigins(process.env.SOCKET_CORS_ORIGIN, 'http://localhost:3000'),
+  defaultPageLimit: parsePositiveInt(process.env.DEFAULT_PAGE_LIMIT, 20, 100),
+  maxPageLimit: parsePositiveInt(process.env.MAX_PAGE_LIMIT, 100, 500),
 } as const;
