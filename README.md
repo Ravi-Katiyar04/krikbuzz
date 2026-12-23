@@ -2,14 +2,14 @@
 
 **Krikbuzz Live** is a full-stack, real-time cricket platform built with a clean separation between frontend and backend services.
 
-> **Current Status:** Phase 2 complete — Scalable backend API, MongoDB/Mongoose models, demo seed data, validation, pagination, and automated backend tests.
+> **Current Status:** Phase 3 complete — Secure JWT authentication, bcrypt password hashing, and server-side RBAC (`fan` / `admin`).
 
 ## Tech Stack
 
 | Layer | Technologies |
 | --- | --- |
 | **Frontend** | Next.js (App Router), React, TypeScript, Tailwind CSS |
-| **Backend** | Node.js, Express 5, TypeScript, Zod, Helmet, CORS |
+| **Backend** | Node.js, Express 5, TypeScript, Zod, bcrypt, JSON Web Tokens, Helmet, CORS |
 | **Database** | MongoDB, Mongoose 8 |
 | **Real-time** | Socket.IO (initialized in Phase 1; events planned in later phases) |
 | **Testing** | Vitest, Supertest |
@@ -117,7 +117,16 @@ Backend environment variables (`backend/.env`):
 | `MONGODB_AUTO_SEED` | `false` | If `true`, idempotently seeds the `demo` match on startup when connected |
 | `DEFAULT_PAGE_LIMIT` | `20` | Default pagination page size |
 | `MAX_PAGE_LIMIT` | `100` | Maximum allowed pagination page size |
+| `JWT_SECRET` | *(required, ≥ 32 chars)* | Secret key used to sign/verify HS256 JWTs (never commit secrets) |
+| `JWT_EXPIRES_IN` | `1h` | Access token lifetime (e.g., `15m`, `1h`, `7d`) |
+| `BCRYPT_SALT_ROUNDS` | `12` | bcrypt cost factor for password hashing |
 | `SOCKET_CORS_ORIGIN` | `http://localhost:3000` | Allowed Socket.IO CORS origins |
+
+Generate a strong `JWT_SECRET`:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
 
 Frontend environment variables (`frontend/.env.local`):
 
@@ -152,14 +161,36 @@ npm run test:backend
 npm test
 ```
 
-## Backend API Endpoints (Phase 2)
+## Backend API Endpoints (Phases 2–3)
 
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `GET` | `/api/health` | Health check returning `{"status":"ok"}` |
-| `GET` | `/api/matches` | Paginated match list (`page`, `limit`, `status`, `format`) |
-| `GET` | `/api/matches/:id` | Match details by slug (e.g., `demo`) or MongoDB ObjectId |
-| `GET` | `/api/matches/:id/balls` | Paginated ball-by-ball feed ordered by `seq` asc (`since`, `page`, `limit`) |
+| Method | Endpoint | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/api/health` | Public | Health check returning `{"status":"ok"}` |
+| `POST` | `/api/auth/signup` | Public | Register a new `fan` account (`{ name, email, password }`) |
+| `POST` | `/api/auth/login` | Public | Authenticate and receive `{ token, user }` |
+| `GET` | `/api/auth/me` | Bearer JWT | Return the authenticated user's profile |
+| `GET` | `/api/auth/admin-check` | Bearer JWT (`admin`) | Verify server-side admin-only RBAC |
+| `GET` | `/api/matches` | Public | Paginated match list (`page`, `limit`, `status`, `format`) |
+| `GET` | `/api/matches/:id` | Public | Match details by slug (e.g., `demo`) or MongoDB ObjectId |
+| `GET` | `/api/matches/:id/balls` | Public | Paginated ball-by-ball feed ordered by `seq` asc (`since`, `page`, `limit`) |
+
+Example authentication flow:
+
+```bash
+# 1. Signup (always creates role: "fan")
+curl -X POST http://localhost:5000/api/auth/signup \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Rohit Fan","email":"rohit@example.com","password":"Password123"}'
+
+# 2. Login to get JWT token
+curl -X POST http://localhost:5000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"rohit@example.com","password":"Password123"}'
+
+# 3. Call protected endpoint with Bearer token
+curl http://localhost:5000/api/auth/me \
+  -H "Authorization: Bearer <JWT_TOKEN>"
+```
 
 Example health check:
 
