@@ -40,6 +40,17 @@ export const listBallsQuerySchema = z.object({
   limit: strictIntParam(1, env.maxPageLimit).default(Math.min(50, env.maxPageLimit)),
 });
 
+export const simulateMatchBodySchema = z.object({
+  action: z.enum(['start', 'stop', 'restart']),
+  intervalMs: z
+    .number()
+    .int('intervalMs must be an integer')
+    .min(500, 'intervalMs must be at least 500ms')
+    .max(60000, 'intervalMs cannot exceed 60000ms')
+    .optional(),
+});
+
 export type MatchIdParam = z.infer<typeof matchIdParamSchema>;
 export type ListMatchesQuery = z.infer<typeof listMatchesQuerySchema>;
 export type ListBallsQuery = z.infer<typeof listBallsQuerySchema>;
+export type SimulateMatchBody = z.infer<typeof simulateMatchBodySchema>;

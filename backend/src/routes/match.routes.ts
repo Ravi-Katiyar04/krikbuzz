@@ -3,13 +3,16 @@ import {
   getMatchBallsHandler,
   getMatchByIdHandler,
   getMatchesHandler,
+  simulateMatchHandler,
 } from '../controllers/match.controller.js';
+import { authenticate, authorize } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import {
   listBallsQuerySchema,
   listMatchesQuerySchema,
   matchIdParamSchema,
+  simulateMatchBodySchema,
 } from '../validators/match.validator.js';
 
 const matchRouter = Router();
@@ -26,6 +29,14 @@ matchRouter.get(
   '/:id/balls',
   validate({ params: matchIdParamSchema, query: listBallsQuerySchema }),
   asyncHandler(getMatchBallsHandler)
+);
+
+matchRouter.post(
+  '/:id/simulate',
+  authenticate,
+  authorize('admin'),
+  validate({ params: matchIdParamSchema, body: simulateMatchBodySchema }),
+  asyncHandler(simulateMatchHandler)
 );
 
 export default matchRouter;
