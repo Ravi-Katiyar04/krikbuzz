@@ -2,7 +2,12 @@ import http from 'node:http';
 import { createApp } from './app.js';
 import { connectDatabase, disconnectDatabase } from './config/db.js';
 import { env } from './config/env.js';
-import { seedDemoData } from './scripts/seedData.js';
+import { DEMO_MATCH_ID, seedDemoData } from './scripts/seedData.js';
+import {
+  reconcileMatchScoreboard,
+  startSimulation,
+  stopAllSimulators,
+} from './services/simulation.service.js';
 import { initializeSocketServer } from './sockets/index.js';
 
 const startServer = async (): Promise<void> => {
@@ -11,15 +16,27 @@ const startServer = async (): Promise<void> => {
   const io = initializeSocketServer(httpServer);
 
   const dbConnected = await connectDatabase();
-  if (dbConnected && env.mongodbAutoSeed) {
-    try {
-      const summary = await seedDemoData();
-      console.log(
-        `[seed] Auto-seeded demo match "${summary.matchId}" (${summary.ballsSeeded} balls)`
-      );
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.warn(`[seed] Auto-seed skipped due to error: ${message}`);
+  if (dbConnected) {
+    if (env.mongodbAutoSeed || env.simulatorAutoStart) {
+      try {
+        const summary = await seedDemoData();
+        console.log(
+          `[seed] Ensured demo match "${summary.matchId}" exists (${summary.ballsSeeded} seed balls)`
+        );
+        await reconcileMatchScoreboard(DEMO_MATCH_ID);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.warn(`[seed] Demo match bootstrap warning: ${message}`);
+      }
+    }
+
+    if (env.simulatorAutoStart) {
+      try {
+        await startSimulation(DEMO_MATCH_ID, { intervalMs: env.simulatorIntervalMs });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.warn(`[sim] Auto-start skipped due to error: ${message}`);
+      }
     }
   }
 
@@ -33,6 +50,7 @@ const startServer = async (): Promise<void> => {
     console.log(`[server] Received ${signal}. Shutting down gracefully...`);
     io.close(() => {
       httpServer.close(async () => {
+        await stopAllSimulators();
         await disconnectDatabase();
         process.exit(0);
       });

@@ -47,6 +47,18 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET ?? '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '1h',
   bcryptSaltRounds: parsePositiveInt(process.env.BCRYPT_SALT_ROUNDS, 12, 15),
+  simulatorAutoStart: parseBoolean(
+    process.env.SIMULATOR_AUTO_START,
+    (process.env.NODE_ENV ?? 'development') !== 'test'
+  ),
+  simulatorIntervalMs: Math.max(
+    500,
+    parsePositiveInt(process.env.SIMULATOR_INTERVAL_MS, 3000, 60000)
+  ),
+  simulatorLockTtlMs: Math.max(
+    3000,
+    parsePositiveInt(process.env.SIMULATOR_LOCK_TTL_MS, 10000, 120000)
+  ),
 } as const;
 
 export const getJwtSecret = (): string => {
