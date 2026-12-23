@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
+import mongoose from 'mongoose';
 import { env } from '../config/env.js';
 import { type IUser, UserModel, type UserRole, type UserStats } from '../models/index.js';
 import { ApiError } from '../utils/apiError.js';
@@ -108,4 +109,21 @@ export const loginUser = async (
   });
 
   return { token, user: publicUser };
+};
+
+export const getCurrentUser = async (userId: string): Promise<{ user: PublicUser }> => {
+  assertDatabaseReady();
+
+  if (!mongoose.isValidObjectId(userId)) {
+    throw ApiError.unauthorized('Invalid user identifier in token', 'INVALID_TOKEN');
+  }
+
+  const user = await UserModel.findById(userId).lean();
+  if (!user) {
+    throw ApiError.notFound('Authenticated user not found');
+  }
+
+  return {
+    user: toPublicUser(user as IUser & { _id: unknown }),
+  };
 };
