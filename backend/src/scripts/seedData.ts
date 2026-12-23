@@ -7,6 +7,8 @@ import {
   PredictionModel,
   UserModel,
 } from '../models/index.js';
+import { DEMO_SQUADS } from '../simulation/outcomes.js';
+import { computeMatchStateFromBalls } from '../simulation/scoring.js';
 
 export const DEMO_MATCH_ID = 'demo';
 
@@ -48,11 +50,33 @@ export const demoMatchData = {
     away: { name: 'Australia', shortName: 'AUS', color: '#eab308' },
   },
   currentInnings: 1,
+  maxOvers: 20,
   score: {
-    home: { runs: 23, wickets: 1, overs: '2.0', balls: 12 },
-    away: { runs: 0, wickets: 0, overs: '0.0', balls: 0 },
+    home: {
+      runs: 23,
+      wickets: 1,
+      overs: '2.0',
+      balls: 12,
+      runRate: 11.5,
+      extras: 0,
+      extrasBreakdown: { wide: 0, noBall: 0, bye: 0, legBye: 0, penalty: 0 },
+    },
+    away: {
+      runs: 0,
+      wickets: 0,
+      overs: '0.0',
+      balls: 0,
+      runRate: 0,
+      extras: 0,
+      extrasBreakdown: { wide: 0, noBall: 0, bye: 0, legBye: 0, penalty: 0 },
+    },
   },
   lastBallSeq: 12,
+  cycleStartSeq: 0,
+  simulationState: {
+    isRunning: false,
+    intervalMs: 3000,
+  },
   isDemo: true,
 };
 
@@ -261,9 +285,22 @@ export const seedDemoData = async (): Promise<{
     })
   );
 
+  const initialState = computeMatchStateFromBalls({
+    balls: demoBallsData,
+    squads: DEMO_SQUADS,
+    maxOvers: demoMatchData.maxOvers,
+  });
+
   const match = await MatchModel.findOneAndUpdate(
     { matchId: DEMO_MATCH_ID },
-    { $setOnInsert: demoMatchData },
+    {
+      $setOnInsert: {
+        ...demoMatchData,
+        score: initialState.score,
+        battingStats: initialState.battingStats,
+        bowlingStats: initialState.bowlingStats,
+      },
+    },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 
