@@ -44,4 +44,17 @@ export const env = {
   socketCorsOrigins: parseOrigins(process.env.SOCKET_CORS_ORIGIN, 'http://localhost:3000'),
   defaultPageLimit: parsePositiveInt(process.env.DEFAULT_PAGE_LIMIT, 20, 100),
   maxPageLimit: parsePositiveInt(process.env.MAX_PAGE_LIMIT, 100, 500),
+  jwtSecret: process.env.JWT_SECRET ?? '',
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? '1h',
+  bcryptSaltRounds: parsePositiveInt(process.env.BCRYPT_SALT_ROUNDS, 12, 15),
 } as const;
+
+export const getJwtSecret = (): string => {
+  const secret = process.env.JWT_SECRET ?? env.jwtSecret;
+  if (!secret || secret.trim().length < 32) {
+    throw new Error(
+      'JWT_SECRET environment variable must be configured with at least 32 characters'
+    );
+  }
+  return secret;
+};

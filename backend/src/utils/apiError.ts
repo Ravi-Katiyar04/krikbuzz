@@ -31,6 +31,14 @@ export class ApiError extends Error {
     return new ApiError(400, message, { code: 'BAD_REQUEST', details });
   }
 
+  static unauthorized(message = 'Authentication required', code = 'UNAUTHORIZED'): ApiError {
+    return new ApiError(401, message, { code });
+  }
+
+  static forbidden(message = 'Insufficient permissions'): ApiError {
+    return new ApiError(403, message, { code: 'FORBIDDEN' });
+  }
+
   static notFound(message = 'Resource not found'): ApiError {
     return new ApiError(404, message, { code: 'NOT_FOUND' });
   }

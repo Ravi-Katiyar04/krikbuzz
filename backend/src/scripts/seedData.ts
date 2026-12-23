@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+import bcrypt from 'bcrypt';
 import {
   BallModel,
   ChatMessageModel,
@@ -13,14 +15,14 @@ export const demoUsersData = [
     name: 'Aarav Sharma',
     email: 'aarav.demo@krikbuzz.live',
     handle: 'aarav_cric',
-    role: 'user' as const,
+    role: 'fan' as const,
     stats: { totalPredictions: 12, correctPredictions: 8, points: 420 },
   },
   {
     name: 'Maya Patel',
     email: 'maya.demo@krikbuzz.live',
     handle: 'maya_cricket',
-    role: 'scorer' as const,
+    role: 'admin' as const,
     stats: { totalPredictions: 5, correctPredictions: 4, points: 210 },
   },
 ];
@@ -248,13 +250,15 @@ export const seedDemoData = async (): Promise<{
   usersSeeded: number;
 }> => {
   const users = await Promise.all(
-    demoUsersData.map((user) =>
-      UserModel.findOneAndUpdate(
+    demoUsersData.map(async (user) => {
+      const randomPassword = crypto.randomBytes(24).toString('hex');
+      const passwordHash = await bcrypt.hash(randomPassword, 10);
+      return UserModel.findOneAndUpdate(
         { email: user.email },
-        { $setOnInsert: user },
+        { $setOnInsert: { ...user, passwordHash } },
         { upsert: true, new: true, setDefaultsOnInsert: true }
-      )
-    )
+      );
+    })
   );
 
   const match = await MatchModel.findOneAndUpdate(

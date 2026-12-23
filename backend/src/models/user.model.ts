@@ -1,6 +1,6 @@
 import mongoose, { type HydratedDocument, type Model, Schema } from 'mongoose';
 
-export type UserRole = 'user' | 'scorer' | 'admin';
+export type UserRole = 'fan' | 'admin';
 
 export interface UserStats {
   totalPredictions: number;
@@ -11,6 +11,7 @@ export interface UserStats {
 export interface IUser {
   name: string;
   email: string;
+  passwordHash: string;
   handle: string;
   role: UserRole;
   avatarUrl?: string;
@@ -30,6 +31,13 @@ const userStatsSchema = new Schema<UserStats>(
   { _id: false }
 );
 
+const sanitizeTransform = (_doc: unknown, ret: Record<string, unknown>) => {
+  ret.id = String(ret._id);
+  delete ret._id;
+  delete ret.passwordHash;
+  return ret;
+};
+
 const userSchema = new Schema<IUser>(
   {
     name: {
@@ -47,6 +55,11 @@ const userSchema = new Schema<IUser>(
       trim: true,
       match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Please provide a valid email address'],
     },
+    passwordHash: {
+      type: String,
+      required: [true, 'Password hash is required'],
+      select: false,
+    },
     handle: {
       type: String,
       required: [true, 'Handle is required'],
@@ -62,8 +75,8 @@ const userSchema = new Schema<IUser>(
     },
     role: {
       type: String,
-      enum: ['user', 'scorer', 'admin'],
-      default: 'user',
+      enum: ['fan', 'admin'],
+      default: 'fan',
     },
     avatarUrl: {
       type: String,
@@ -78,11 +91,10 @@ const userSchema = new Schema<IUser>(
     timestamps: true,
     versionKey: false,
     toJSON: {
-      transform: (_doc, ret: Record<string, unknown>) => {
-        ret.id = String(ret._id);
-        delete ret._id;
-        return ret;
-      },
+      transform: sanitizeTransform,
+    },
+    toObject: {
+      transform: sanitizeTransform,
     },
   }
 );

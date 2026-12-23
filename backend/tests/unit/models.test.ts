@@ -10,19 +10,33 @@ import {
 import { DEMO_MATCH_ID, demoBallsData, demoMatchData } from '../../src/scripts/seedData.js';
 
 describe('Mongoose models and indexes', () => {
-  it('validates User model and declares unique email & handle indexes', () => {
+  it('validates User model, hides passwordHash, defaults role to fan, and declares unique indexes', () => {
     const valid = new UserModel({
       name: 'Test User',
       email: 'test@krikbuzz.live',
+      passwordHash: '$2b$12$examplehashedpasswordvalue000000000000000000000000',
       handle: 'test_user',
     });
     expect(valid.validateSync()).toBeUndefined();
+    expect(valid.role).toBe('fan');
+    expect(UserModel.schema.path('passwordHash').options.select).toBe(false);
+    expect(valid.toJSON()).not.toHaveProperty('passwordHash');
 
     const invalid = new UserModel({ name: 'A', email: 'not-an-email', handle: 'Bad Handle!' });
     const err = invalid.validateSync();
     expect(err?.errors.name).toBeDefined();
     expect(err?.errors.email).toBeDefined();
     expect(err?.errors.handle).toBeDefined();
+    expect(err?.errors.passwordHash).toBeDefined();
+
+    const invalidRole = new UserModel({
+      name: 'Test User',
+      email: 'role@krikbuzz.live',
+      passwordHash: '$2b$12$examplehashedpasswordvalue000000000000000000000000',
+      handle: 'role_user',
+      role: 'superuser',
+    });
+    expect(invalidRole.validateSync()?.errors.role).toBeDefined();
 
     const indexes = UserModel.schema.indexes();
     expect(indexes.some(([fields, opts]) => fields.email === 1 && opts?.unique)).toBe(true);
