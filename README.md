@@ -2,7 +2,7 @@
 
 **Krikbuzz Live** is a full-stack, real-time cricket platform built with a clean separation between frontend and backend services.
 
-> **Current Status:** Phase 3 complete — Secure JWT authentication, bcrypt password hashing, and server-side RBAC (`fan` / `admin`).
+> **Current Status:** Phase 4 complete — Realistic cricket ball simulator (`demo` match), live scoreboard & player stats engine, MongoDB persistence with strictly increasing `seq`, and admin-only simulation controls.
 
 ## Tech Stack
 
@@ -120,6 +120,9 @@ Backend environment variables (`backend/.env`):
 | `JWT_SECRET` | *(required, ≥ 32 chars)* | Secret key used to sign/verify HS256 JWTs (never commit secrets) |
 | `JWT_EXPIRES_IN` | `1h` | Access token lifetime (e.g., `15m`, `1h`, `7d`) |
 | `BCRYPT_SALT_ROUNDS` | `12` | bcrypt cost factor for password hashing |
+| `SIMULATOR_AUTO_START` | `true` (non-test) | Automatically ensures and simulates the `demo` match when MongoDB connects |
+| `SIMULATOR_INTERVAL_MS` | `3000` | Delivery generation interval in milliseconds (default: 1 ball / 3 seconds) |
+| `SIMULATOR_LOCK_TTL_MS` | `10000` | MongoDB lease TTL preventing duplicate simulation across instances |
 | `SOCKET_CORS_ORIGIN` | `http://localhost:3000` | Allowed Socket.IO CORS origins |
 
 Generate a strong `JWT_SECRET`:
@@ -161,7 +164,7 @@ npm run test:backend
 npm test
 ```
 
-## Backend API Endpoints (Phases 2–3)
+## Backend API Endpoints (Phases 2–4)
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
@@ -173,6 +176,35 @@ npm test
 | `GET` | `/api/matches` | Public | Paginated match list (`page`, `limit`, `status`, `format`) |
 | `GET` | `/api/matches/:id` | Public | Match details by slug (e.g., `demo`) or MongoDB ObjectId |
 | `GET` | `/api/matches/:id/balls` | Public | Paginated ball-by-ball feed ordered by `seq` asc (`since`, `page`, `limit`) |
+| `POST` | `/api/matches/:id/simulate` | Bearer JWT (`admin`) | Start, stop, or restart ball simulation (`{ action, intervalMs? }`) |
+
+### Demo Ball Simulator (Phase 4)
+
+- When MongoDB is connected and `SIMULATOR_AUTO_START=true`, the backend automatically seeds/reconciles the `demo` match and generates **one realistic delivery every 3 seconds** (dots, 1/2/3s, 4s, 6s, wickets, wides, no-balls, byes, leg-byes) independent of any frontend connection.
+- Wides and no-balls do **not** increment legal deliveries or overs.
+- Every generated ball is permanently stored with a strictly increasing unique `seq`. Restarting a completed demo match advances `cycleStartSeq` without deleting historical deliveries.
+- Scoreboards, extras breakdowns, run rates, and batting/bowling statistics are automatically reconciled from persisted balls on server startup.
+- Admin control examples:
+
+```bash
+# Start simulator (3s interval)
+curl -X POST http://localhost:5000/api/matches/demo/simulate \
+  -H "Authorization: Bearer <ADMIN_JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"start","intervalMs":3000}'
+
+# Stop simulator
+curl -X POST http://localhost:5000/api/matches/demo/simulate \
+  -H "Authorization: Bearer <ADMIN_JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"stop"}'
+
+# Restart demo match cycle (preserves ball history & strictly increasing seq)
+curl -X POST http://localhost:5000/api/matches/demo/simulate \
+  -H "Authorization: Bearer <ADMIN_JWT>" \
+  -H "Content-Type: application/json" \
+  -d '{"action":"restart","intervalMs":3000}'
+```
 
 Example authentication flow:
 
