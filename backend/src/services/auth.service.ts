@@ -3,7 +3,8 @@ import bcrypt from 'bcrypt';
 import { env } from '../config/env.js';
 import { type IUser, UserModel, type UserRole, type UserStats } from '../models/index.js';
 import { ApiError } from '../utils/apiError.js';
-import type { SignupInput } from '../validators/auth.validator.js';
+import { signAccessToken } from '../utils/jwt.js';
+import type { LoginInput, SignupInput } from '../validators/auth.validator.js';
 import { assertDatabaseReady } from './match.service.js';
 
 export interface PublicUser {
@@ -81,4 +82,30 @@ export const signupUser = async (input: SignupInput): Promise<{ user: PublicUser
     }
     throw error;
   }
+};
+
+export const loginUser = async (
+  input: LoginInput
+): Promise<{ token: string; user: PublicUser }> => {
+  assertDatabaseReady();
+
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const user = await UserModel.findOne({ email: normalizedEmail }).select('+passwordHash').lean();
+
+  if (!user || !user.passwordHash) {
+    throw ApiError.unauthorized('Invalid email or password', 'INVALID_CREDENTIALS');
+  }
+
+  const isPasswordValid = await bcrypt.compare(input.password, user.passwordHash);
+  if (!isPasswordValid) {
+    throw ApiError.unauthorized('Invalid email or password', 'INVALID_CREDENTIALS');
+  }
+
+  const publicUser = toPublicUser(user as IUser & { _id: unknown });
+  const token = signAccessToken({
+    userId: publicUser.id,
+    role: publicUser.role,
+  });
+
+  return { token, user: publicUser };
 };
