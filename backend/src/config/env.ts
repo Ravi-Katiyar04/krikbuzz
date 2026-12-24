@@ -42,6 +42,17 @@ export const env = {
   mongodbMaxPoolSize: parsePositiveInt(process.env.MONGODB_MAX_POOL_SIZE, 10, 100),
   mongodbAutoSeed: parseBoolean(process.env.MONGODB_AUTO_SEED, false),
   socketCorsOrigins: parseOrigins(process.env.SOCKET_CORS_ORIGIN, 'http://localhost:3000'),
+  socketPath: process.env.SOCKET_PATH ?? '/ws',
+  socketRequireAuth: parseBoolean(process.env.SOCKET_REQUIRE_AUTH, true),
+  socketPingIntervalMs: Math.max(
+    1000,
+    parsePositiveInt(process.env.SOCKET_PING_INTERVAL_MS, 25000, 120000)
+  ),
+  socketPingTimeoutMs: Math.max(
+    1000,
+    parsePositiveInt(process.env.SOCKET_PING_TIMEOUT_MS, 10000, 60000)
+  ),
+  socketMaxBufferSize: parsePositiveInt(process.env.SOCKET_MAX_BUFFER_SIZE, 2000, 10000),
   defaultPageLimit: parsePositiveInt(process.env.DEFAULT_PAGE_LIMIT, 20, 100),
   maxPageLimit: parsePositiveInt(process.env.MAX_PAGE_LIMIT, 100, 500),
   jwtSecret: process.env.JWT_SECRET ?? '',
