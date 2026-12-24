@@ -2,12 +2,12 @@ import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { env } from '../config/env.js';
 import { createSocketAuthMiddleware } from './auth.js';
+import { type MissedBallsFetcher, subscribeWithReplay } from './replay.js';
 import {
   clearAllSubscribers,
   type KrikbuzzSocket,
   normalizeMatchId,
   normalizeSince,
-  registerSubscriber,
   removeSocketFromAllRooms,
   unregisterSubscriber,
 } from './roomRegistry.js';
@@ -21,12 +21,14 @@ export interface SocketServerOptions {
   requireAuth?: boolean;
   pingIntervalMs?: number;
   pingTimeoutMs?: number;
+  replayFetcher?: MissedBallsFetcher;
 }
 
 const subscribeClientToMatch = (
   socket: KrikbuzzSocket,
   rawMatchId: unknown,
-  rawSince: unknown
+  rawSince: unknown,
+  replayFetcher?: MissedBallsFetcher
 ): void => {
   const matchId = normalizeMatchId(rawMatchId);
   if (!matchId) {
@@ -48,8 +50,7 @@ const subscribeClientToMatch = (
     return;
   }
 
-  registerSubscriber(socket, matchId, since, { initialMode: 'live' });
-  console.log(`[ws] Subscribed socket=${socket.id} to match="${matchId}" (since=${since})`);
+  void subscribeWithReplay(socket, matchId, since, { fetcher: replayFetcher });
 };
 
 export const initializeSocketServer = (
@@ -83,11 +84,16 @@ export const initializeSocketServer = (
 
     // Automatically subscribe if client provided ?matchId=<id>&since=<seq> in handshake
     if (socket.handshake.query.matchId !== undefined) {
-      subscribeClientToMatch(socket, socket.handshake.query.matchId, socket.handshake.query.since);
+      subscribeClientToMatch(
+        socket,
+        socket.handshake.query.matchId,
+        socket.handshake.query.since,
+        options.replayFetcher
+      );
     }
 
     socket.on('subscribe', (payload) => {
-      subscribeClientToMatch(socket, payload?.matchId, payload?.since);
+      subscribeClientToMatch(socket, payload?.matchId, payload?.since, options.replayFetcher);
     });
 
     socket.on('unsubscribe', (payload) => {
