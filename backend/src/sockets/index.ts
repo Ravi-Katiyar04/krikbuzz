@@ -1,6 +1,16 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { env } from '../config/env.js';
+import { createSocketAuthMiddleware } from './auth.js';
+import {
+  clearAllSubscribers,
+  type KrikbuzzSocket,
+  normalizeMatchId,
+  normalizeSince,
+  registerSubscriber,
+  removeSocketFromAllRooms,
+  unregisterSubscriber,
+} from './roomRegistry.js';
 import type { ClientToServerEvents, ServerToClientEvents } from './types.js';
 
 export type KrikbuzzSocketServer = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -13,12 +23,42 @@ export interface SocketServerOptions {
   pingTimeoutMs?: number;
 }
 
+const subscribeClientToMatch = (
+  socket: KrikbuzzSocket,
+  rawMatchId: unknown,
+  rawSince: unknown
+): void => {
+  const matchId = normalizeMatchId(rawMatchId);
+  if (!matchId) {
+    socket.emit('error_event', {
+      type: 'error',
+      code: 'INVALID_MATCH_ID',
+      message: 'A valid matchId is required to subscribe',
+    });
+    return;
+  }
+
+  const since = normalizeSince(rawSince);
+  if (since === null) {
+    socket.emit('error_event', {
+      type: 'error',
+      code: 'INVALID_SINCE',
+      message: 'Query parameter "since" must be a non-negative integer',
+    });
+    return;
+  }
+
+  registerSubscriber(socket, matchId, since, { initialMode: 'live' });
+  console.log(`[ws] Subscribed socket=${socket.id} to match="${matchId}" (since=${since})`);
+};
+
 export const initializeSocketServer = (
   httpServer: HttpServer,
   options: SocketServerOptions = {}
 ): KrikbuzzSocketServer => {
   const path = options.path ?? env.socketPath;
   const corsOrigins = options.corsOrigins ?? env.socketCorsOrigins;
+  const requireAuth = options.requireAuth ?? env.socketRequireAuth;
   const pingInterval = options.pingIntervalMs ?? env.socketPingIntervalMs;
   const pingTimeout = options.pingTimeoutMs ?? env.socketPingTimeoutMs;
 
@@ -34,8 +74,29 @@ export const initializeSocketServer = (
     },
   });
 
+  io.use(createSocketAuthMiddleware(requireAuth));
+
   io.on('connection', (socket) => {
-    console.log(`[ws] Client connected: ${socket.id} (path=${path})`);
+    console.log(
+      `[ws] Client connected: ${socket.id} (auth=${socket.data.auth?.authenticated ? 'jwt' : 'anon'})`
+    );
+
+    // Automatically subscribe if client provided ?matchId=<id>&since=<seq> in handshake
+    if (socket.handshake.query.matchId !== undefined) {
+      subscribeClientToMatch(socket, socket.handshake.query.matchId, socket.handshake.query.since);
+    }
+
+    socket.on('subscribe', (payload) => {
+      subscribeClientToMatch(socket, payload?.matchId, payload?.since);
+    });
+
+    socket.on('unsubscribe', (payload) => {
+      const matchId = normalizeMatchId(payload?.matchId);
+      if (matchId) {
+        unregisterSubscriber(socket, matchId);
+        console.log(`[ws] Unsubscribed socket=${socket.id} from match="${matchId}"`);
+      }
+    });
 
     socket.on('ping_event', () => {
       socket.emit('pong_event', {
@@ -50,18 +111,20 @@ export const initializeSocketServer = (
     });
 
     socket.on('disconnect', (reason) => {
+      removeSocketFromAllRooms(socket.id);
       console.log(`[ws] Client disconnected: ${socket.id} (${reason})`);
     });
   });
 
   console.log(
-    `[ws] Socket.IO server initialized at path="${path}" (pingInterval=${pingInterval}ms, pingTimeout=${pingTimeout}ms)`
+    `[ws] Socket.IO server initialized at path="${path}" (requireAuth=${requireAuth}, pingInterval=${pingInterval}ms, pingTimeout=${pingTimeout}ms)`
   );
 
   return io;
 };
 
 export const closeSocketServer = async (io: KrikbuzzSocketServer): Promise<void> => {
+  clearAllSubscribers();
   await new Promise<void>((resolve) => {
     io.close(() => resolve());
   });
