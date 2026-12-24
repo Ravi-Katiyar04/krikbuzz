@@ -2,7 +2,15 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import mongoose from 'mongoose';
 import { env } from '../config/env.js';
-import { BallModel, type IMatch, type InningsScore, MatchModel } from '../models/index.js';
+import {
+  BallModel,
+  type IBall,
+  type IMatch,
+  type InningsScore,
+  MatchModel,
+} from '../models/index.js';
+import { broadcastBallAsync } from '../sockets/broadcaster.js';
+import type { SerializedBall } from './ball.service.js';
 import { DEMO_SQUADS, generateDeliveryOutcome, type RngFn } from '../simulation/outcomes.js';
 import {
   applyDeliveryToInningsScore,
@@ -332,9 +340,11 @@ export const simulateNextBall = async (
   }
 
   const nextSeq = seqMatch.lastBallSeq;
+  const ballTimestamp = new Date();
+  let persistedBall: SerializedBall;
 
   try {
-    await BallModel.create({
+    const createdDoc = await BallModel.create({
       match: workingMatch._id,
       matchId: workingMatch.matchId,
       seq: nextSeq,
@@ -355,8 +365,18 @@ export const simulateNextBall = async (
         wickets: updatedInningsScore.wickets,
         overs: updatedInningsScore.overs,
       },
-      timestamp: new Date(),
+      timestamp: ballTimestamp,
     });
+
+    const rawObj = (typeof createdDoc.toObject === 'function'
+      ? createdDoc.toObject()
+      : createdDoc) as unknown as IBall & { _id: unknown };
+    const { _id, match: matchRef, ...rest } = rawObj;
+    persistedBall = {
+      id: String(_id),
+      match: String(matchRef),
+      ...rest,
+    };
   } catch (error) {
     const mongoError = error as { code?: number };
     if (mongoError.code === 11000) {
@@ -400,6 +420,9 @@ export const simulateNextBall = async (
   }
 
   await MatchModel.updateOne({ _id: workingMatch._id }, { $set: matchUpdate });
+
+  // Broadcast strictly AFTER MongoDB persistence finishes, non-blocking via setImmediate
+  broadcastBallAsync(workingMatch.matchId, persistedBall);
 
   console.log(
     `[sim] ${matchId} seq=${nextSeq} (${innings}.${coordinates.over}.${coordinates.ballInOver}) ${outcome.type} -> ${updatedInningsScore.runs}/${updatedInningsScore.wickets} (${updatedInningsScore.overs})`

@@ -8,7 +8,7 @@ import {
   startSimulation,
   stopAllSimulators,
 } from './services/simulation.service.js';
-import { initializeSocketServer } from './sockets/index.js';
+import { closeSocketServer, initializeSocketServer } from './sockets/index.js';
 
 const startServer = async (): Promise<void> => {
   const app = createApp();
@@ -48,7 +48,7 @@ const startServer = async (): Promise<void> => {
 
   const shutdown = (signal: string): void => {
     console.log(`[server] Received ${signal}. Shutting down gracefully...`);
-    io.close(() => {
+    void closeSocketServer(io).finally(() => {
       httpServer.close(async () => {
         await stopAllSimulators();
         await disconnectDatabase();
