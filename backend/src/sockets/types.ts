@@ -1,10 +1,50 @@
 import type { UserRole } from '../models/index.js';
 import type { SerializedBall } from '../services/ball.service.js';
+import type { PredictionBucket } from '../simulation/predictions.js';
 
 export interface BallEventMessage {
   type: 'ball';
   seq: number;
   data: SerializedBall;
+}
+
+export interface PredictionUpdateMessage {
+  type: 'prediction_update';
+  matchId: string;
+  innings: number;
+  over: number;
+  totalPredictions: number;
+  bucketCounts: Record<PredictionBucket, number>;
+}
+
+export interface PredictionStatusMessage {
+  type: 'prediction_status';
+  matchId: string;
+  innings: number;
+  over: number;
+  status: 'locked' | 'scored';
+  affectedCount: number;
+  actualRuns?: number;
+  actualBucket?: PredictionBucket;
+}
+
+export interface LeaderboardEventEntry {
+  rank: number;
+  userId: string;
+  name: string;
+  handle: string;
+  totalPoints: number;
+  totalPredictions: number;
+  exactHits: number;
+  adjacentHits: number;
+  accuracy: number;
+}
+
+export interface LeaderboardEventMessage {
+  type: 'leaderboard';
+  matchId: string;
+  data: LeaderboardEventEntry[];
+  updatedAt: string;
 }
 
 export interface ReplayCompleteMessage {
@@ -40,6 +80,9 @@ export interface SubscribePayload {
 export interface ServerToClientEvents {
   ball: (message: BallEventMessage) => void;
   replay_complete: (message: ReplayCompleteMessage) => void;
+  prediction_update: (message: PredictionUpdateMessage) => void;
+  prediction_status: (message: PredictionStatusMessage) => void;
+  leaderboard: (message: LeaderboardEventMessage) => void;
   error_event: (message: SocketErrorMessage) => void;
   pong_event: (message: SocketPongMessage) => void;
 }

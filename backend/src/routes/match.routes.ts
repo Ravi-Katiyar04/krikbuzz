@@ -5,6 +5,7 @@ import {
   getMatchesHandler,
   simulateMatchHandler,
 } from '../controllers/match.controller.js';
+import { submitPredictionHandler } from '../controllers/prediction.controller.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -14,6 +15,7 @@ import {
   matchIdParamSchema,
   simulateMatchBodySchema,
 } from '../validators/match.validator.js';
+import { submitPredictionBodySchema } from '../validators/prediction.validator.js';
 
 const matchRouter = Router();
 
@@ -37,6 +39,14 @@ matchRouter.post(
   authorize('admin'),
   validate({ params: matchIdParamSchema, body: simulateMatchBodySchema }),
   asyncHandler(simulateMatchHandler)
+);
+
+matchRouter.post(
+  '/:id/predictions',
+  authenticate,
+  authorize('fan'),
+  validate({ params: matchIdParamSchema, body: submitPredictionBodySchema }),
+  asyncHandler(submitPredictionHandler)
 );
 
 export default matchRouter;

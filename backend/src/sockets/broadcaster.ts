@@ -1,6 +1,11 @@
 import type { SerializedBall } from '../services/ball.service.js';
 import { getSubscribersForMatch, unregisterSubscriber } from './roomRegistry.js';
-import type { BallEventMessage } from './types.js';
+import type {
+  BallEventMessage,
+  LeaderboardEventMessage,
+  PredictionStatusMessage,
+  PredictionUpdateMessage,
+} from './types.js';
 
 export const formatBallEvent = (ball: SerializedBall): BallEventMessage => ({
   type: 'ball',
@@ -82,5 +87,66 @@ export const broadcastBallAsync = (matchId: string, ball: SerializedBall): void 
       const msg = error instanceof Error ? error.message : String(error);
       console.error(`[ws] Async broadcast failure for match="${matchId}" seq=${ball.seq}: ${msg}`);
     }
+  });
+};
+
+type MatchBroadcastEvent =
+  | { name: 'prediction_update'; payload: PredictionUpdateMessage }
+  | { name: 'prediction_status'; payload: PredictionStatusMessage }
+  | { name: 'leaderboard'; payload: LeaderboardEventMessage };
+
+const emitToMatchSubscribers = (matchId: string, event: MatchBroadcastEvent): number => {
+  const subscribers = getSubscribersForMatch(matchId);
+  let delivered = 0;
+
+  for (const subscriber of subscribers) {
+    try {
+      if (!subscriber.socket.connected) {
+        unregisterSubscriber(subscriber.socket, matchId);
+        continue;
+      }
+      if (event.name === 'prediction_update') {
+        subscriber.socket.emit('prediction_update', event.payload);
+      } else if (event.name === 'prediction_status') {
+        subscriber.socket.emit('prediction_status', event.payload);
+      } else {
+        subscriber.socket.emit('leaderboard', event.payload);
+      }
+      delivered += 1;
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      console.error(
+        `[ws] Broadcast error (${event.name}) for socket=${subscriber.socket.id}: ${msg}`
+      );
+    }
+  }
+
+  return delivered;
+};
+
+export const broadcastPredictionUpdateAsync = (
+  matchId: string,
+  payload: PredictionUpdateMessage
+): void => {
+  setImmediate(() => {
+    emitToMatchSubscribers(matchId, { name: 'prediction_update', payload });
+  });
+};
+
+export const broadcastPredictionStatusAsync = (
+  matchId: string,
+  payload: PredictionStatusMessage
+): void => {
+  setImmediate(() => {
+    emitToMatchSubscribers(matchId, { name: 'prediction_status', payload });
+  });
+};
+
+export const broadcastLeaderboardAsync = (
+  matchId: string,
+  payload: LeaderboardEventMessage
+): void => {
+  setImmediate(() => {
+    emitToMatchSubscribers(matchId, { name: 'leaderboard', payload });
   });
 };
