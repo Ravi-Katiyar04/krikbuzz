@@ -7,11 +7,14 @@ import {
   type PredictionOutcome,
 } from '../simulation/predictions.js';
 import {
+  broadcastLeaderboardAsync,
   broadcastPredictionStatusAsync,
   broadcastPredictionUpdateAsync,
 } from '../sockets/broadcaster.js';
+import type { LeaderboardEventEntry } from '../sockets/types.js';
 import { ApiError } from '../utils/apiError.js';
-import type { SubmitPredictionBody } from '../validators/prediction.validator.js';
+import { buildPaginationMeta, getSkip, type PaginatedResult } from '../utils/pagination.js';
+import type { LeaderboardQuery, SubmitPredictionBody } from '../validators/prediction.validator.js';
 import { assertDatabaseReady, getMatchById } from './match.service.js';
 
 export interface SerializedPrediction {
@@ -366,7 +369,143 @@ export const scoreCompletedOverPredictions = async (
       actualRuns,
       actualBucket,
     });
+
+    try {
+      const topBoard = await computeLeaderboardEntries(normalizedMatchId, 0, 20);
+      broadcastLeaderboardAsync(normalizedMatchId, {
+        type: 'leaderboard',
+        matchId: normalizedMatchId,
+        data: topBoard.entries,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[pred] Failed to broadcast leaderboard for "${normalizedMatchId}": ${message}`);
+    }
   }
 
   return { scoredCount, actualRuns, actualBucket };
+};
+
+interface AggregatedLeaderboardRow {
+  _id: mongoose.Types.ObjectId;
+  totalPoints: number;
+  totalPredictions: number;
+  exactHits: number;
+  adjacentHits: number;
+}
+
+export interface LeaderboardResult extends PaginatedResult<LeaderboardEventEntry> {
+  matchId: string;
+}
+
+const computeLeaderboardEntries = async (
+  matchId: string,
+  skip: number,
+  limit: number
+): Promise<{ entries: LeaderboardEventEntry[]; total: number }> => {
+  const rows = await PredictionModel.aggregate<AggregatedLeaderboardRow>([
+    {
+      $match: {
+        matchId,
+        marketType: 'next_over_runs',
+        status: 'scored',
+      },
+    },
+    {
+      $group: {
+        _id: '$user',
+        totalPoints: { $sum: '$pointsAwarded' },
+        totalPredictions: { $sum: 1 },
+        exactHits: {
+          $sum: {
+            $cond: [{ $eq: ['$outcome', 'exact'] }, 1, 0],
+          },
+        },
+        adjacentHits: {
+          $sum: {
+            $cond: [{ $eq: ['$outcome', 'adjacent'] }, 1, 0],
+          },
+        },
+      },
+    },
+    {
+      $sort: {
+        totalPoints: -1,
+        exactHits: -1,
+        adjacentHits: -1,
+        totalPredictions: 1,
+      },
+    },
+  ]);
+
+  const total = rows.length;
+  const pageRows = rows.slice(skip, skip + limit);
+  if (pageRows.length === 0) {
+    return { entries: [], total };
+  }
+
+  const userIds = pageRows.map((row) => row._id);
+  const users = (await UserModel.find({ _id: { $in: userIds } })
+    .select({ name: 1, handle: 1 })
+    .lean()) as unknown as { _id: mongoose.Types.ObjectId; name: string; handle: string }[];
+
+  const userMap = new Map<string, { name: string; handle: string }>();
+  for (const user of users) {
+    userMap.set(String(user._id), { name: user.name, handle: user.handle });
+  }
+
+  // Standard competition ranking (1, 1, 3...) computed across full sorted leaderboard
+  const entries: LeaderboardEventEntry[] = [];
+  let lastPoints = -1;
+  let lastExact = -1;
+  let currentRank = 0;
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    if (row.totalPoints !== lastPoints || row.exactHits !== lastExact) {
+      currentRank = i + 1;
+      lastPoints = row.totalPoints;
+      lastExact = row.exactHits;
+    }
+
+    if (i < skip || i >= skip + limit) {
+      continue;
+    }
+
+    const profile = userMap.get(String(row._id));
+    const accuracy =
+      row.totalPredictions > 0
+        ? Math.round((row.exactHits / row.totalPredictions) * 10000) / 100
+        : 0;
+
+    entries.push({
+      rank: currentRank,
+      userId: String(row._id),
+      name: profile?.name ?? 'Fan',
+      handle: profile?.handle ?? 'fan',
+      totalPoints: row.totalPoints,
+      totalPredictions: row.totalPredictions,
+      exactHits: row.exactHits,
+      adjacentHits: row.adjacentHits,
+      accuracy,
+    });
+  }
+
+  return { entries, total };
+};
+
+export const getMatchLeaderboard = async (
+  matchIdentifier: string,
+  query: LeaderboardQuery
+): Promise<LeaderboardResult> => {
+  const match = await getMatchById(matchIdentifier);
+  const skip = getSkip({ page: query.page, limit: query.limit });
+  const { entries, total } = await computeLeaderboardEntries(match.matchId, skip, query.limit);
+
+  return {
+    matchId: match.matchId,
+    data: entries,
+    pagination: buildPaginationMeta(total, { page: query.page, limit: query.limit }),
+  };
 };
