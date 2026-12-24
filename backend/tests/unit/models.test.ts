@@ -118,6 +118,19 @@ describe('Mongoose models and indexes', () => {
         .some(([fields]) => fields.matchId === 1 && fields.user === 1 && fields.createdAt === -1)
     ).toBe(true);
     expect(
+      PredictionModel.schema
+        .indexes()
+        .some(
+          ([fields, opts]) =>
+            fields.matchId === 1 &&
+            fields.cycleStartSeq === 1 &&
+            fields.innings === 1 &&
+            fields.over === 1 &&
+            fields.user === 1 &&
+            opts?.unique === true
+        )
+    ).toBe(true);
+    expect(
       ChatMessageModel.schema
         .indexes()
         .some(([fields]) => fields.matchId === 1 && fields.createdAt === -1)
