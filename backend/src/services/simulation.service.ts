@@ -11,7 +11,7 @@ import {
 } from '../models/index.js';
 import { broadcastBallAsync } from '../sockets/broadcaster.js';
 import type { SerializedBall } from './ball.service.js';
-import { lockPredictionsForOver } from './prediction.service.js';
+import { lockPredictionsForOver, scoreCompletedOverPredictions } from './prediction.service.js';
 import { DEMO_SQUADS, generateDeliveryOutcome, type RngFn } from '../simulation/outcomes.js';
 import {
   applyDeliveryToInningsScore,
@@ -431,6 +431,27 @@ export const simulateNextBall = async (
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.warn(`[pred] Lock warning for "${workingMatch.matchId}": ${message}`);
+  }
+
+  // Score predictions automatically when an over finishes (6 legal balls or innings ends mid-over)
+  const overCompleted =
+    (outcome.isLegalDelivery &&
+      updatedInningsScore.balls > 0 &&
+      updatedInningsScore.balls % 6 === 0) ||
+    endReason !== null;
+
+  if (overCompleted) {
+    try {
+      await scoreCompletedOverPredictions(
+        workingMatch.matchId,
+        cycleStartSeq,
+        innings,
+        coordinates.over
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(`[pred] Scoring warning for "${workingMatch.matchId}": ${message}`);
+    }
   }
 
   console.log(

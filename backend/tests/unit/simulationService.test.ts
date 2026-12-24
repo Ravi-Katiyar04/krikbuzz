@@ -168,11 +168,22 @@ const createInMemoryStore = (maxOvers = 1) => {
 
   vi.spyOn(BallModel, 'find').mockImplementation((filter: Record<string, unknown>) => {
     const seqGt = (filter.seq as { $gt?: number } | undefined)?.$gt ?? 0;
+    const inningsFilter = filter.innings as number | undefined;
+    const overFilter = filter.over as number | undefined;
     const filtered = balls
-      .filter((b) => b.matchId === filter.matchId && b.seq > seqGt)
+      .filter(
+        (b) =>
+          b.matchId === filter.matchId &&
+          b.seq > seqGt &&
+          (inningsFilter === undefined || b.innings === inningsFilter) &&
+          (overFilter === undefined || b.over === overFilter)
+      )
       .sort((a, b) => a.seq - b.seq);
     return {
       sort: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue(filtered),
+      }),
+      select: vi.fn().mockReturnValue({
         lean: vi.fn().mockResolvedValue(filtered),
       }),
     } as never;

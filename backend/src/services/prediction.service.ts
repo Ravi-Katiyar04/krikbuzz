@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
-import { BallModel, type IPrediction, PredictionModel } from '../models/index.js';
-import type { PredictionBucket, PredictionOutcome } from '../simulation/predictions.js';
+import { BallModel, type IPrediction, PredictionModel, UserModel } from '../models/index.js';
+import {
+  evaluatePredictionBucket,
+  getBucketForRuns,
+  type PredictionBucket,
+  type PredictionOutcome,
+} from '../simulation/predictions.js';
 import {
   broadcastPredictionStatusAsync,
   broadcastPredictionUpdateAsync,
@@ -260,4 +265,108 @@ export const lockPredictionsForOver = async (
   }
 
   return modifiedCount;
+};
+
+export interface OverScoringSummary {
+  scoredCount: number;
+  actualRuns: number;
+  actualBucket: PredictionBucket;
+}
+
+export const scoreCompletedOverPredictions = async (
+  matchId: string,
+  cycleStartSeq: number,
+  innings: number,
+  over: number
+): Promise<OverScoringSummary> => {
+  const normalizedMatchId = matchId.toLowerCase();
+
+  // Compute actual runs strictly from persisted deliveries (includes all extras)
+  const overBalls = (await BallModel.find({
+    matchId: normalizedMatchId,
+    seq: { $gt: cycleStartSeq },
+    innings,
+    over,
+  })
+    .select({ runs: 1 })
+    .lean()) as unknown as { runs?: { total?: number } }[];
+
+  const actualRuns = overBalls.reduce((sum, ball) => sum + (ball.runs?.total ?? 0), 0);
+  const actualBucket = getBucketForRuns(actualRuns);
+
+  const pendingPredictions = (await PredictionModel.find({
+    matchId: normalizedMatchId,
+    cycleStartSeq,
+    innings,
+    over,
+    marketType: 'next_over_runs',
+    status: { $in: ['pending', 'locked'] },
+  }).lean()) as unknown as (IPrediction & { _id: mongoose.Types.ObjectId })[];
+
+  if (pendingPredictions.length === 0) {
+    return { scoredCount: 0, actualRuns, actualBucket };
+  }
+
+  let scoredCount = 0;
+  const scoredAt = new Date();
+
+  for (const prediction of pendingPredictions) {
+    const predictedBucket = (prediction.bucket ?? prediction.choice) as PredictionBucket;
+    const evaluation = evaluatePredictionBucket(predictedBucket, actualRuns);
+
+    // Atomic state transition guarantees idempotent scoring (zero double-awarding)
+    const transitioned = await PredictionModel.findOneAndUpdate(
+      {
+        _id: prediction._id,
+        status: { $in: ['pending', 'locked'] },
+      },
+      {
+        $set: {
+          status: 'scored',
+          outcome: evaluation.outcome,
+          actualRuns,
+          actualBucket: evaluation.actualBucket,
+          pointsAwarded: evaluation.pointsAwarded,
+          scoredAt,
+          lockedAt: prediction.lockedAt ?? scoredAt,
+        },
+      },
+      { new: true }
+    ).lean();
+
+    if (!transitioned) {
+      continue;
+    }
+
+    scoredCount += 1;
+
+    await UserModel.updateOne(
+      { _id: prediction.user },
+      {
+        $inc: {
+          'stats.totalPredictions': 1,
+          'stats.correctPredictions': evaluation.outcome === 'exact' ? 1 : 0,
+          'stats.points': evaluation.pointsAwarded,
+        },
+      }
+    );
+  }
+
+  if (scoredCount > 0) {
+    console.log(
+      `[pred] Scored ${scoredCount} prediction(s) for "${normalizedMatchId}" innings=${innings} over=${over} (actualRuns=${actualRuns}, bucket=${actualBucket})`
+    );
+    broadcastPredictionStatusAsync(normalizedMatchId, {
+      type: 'prediction_status',
+      matchId: normalizedMatchId,
+      innings,
+      over,
+      status: 'scored',
+      affectedCount: scoredCount,
+      actualRuns,
+      actualBucket,
+    });
+  }
+
+  return { scoredCount, actualRuns, actualBucket };
 };
