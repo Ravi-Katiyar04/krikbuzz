@@ -2,7 +2,7 @@
 
 **Krikbuzz Live** is a full-stack, real-time cricket platform built with a clean separation between frontend and backend services.
 
-> **Current Status:** Phase 5 complete — Real-time Socket.IO WebSocket delivery at `/ws`, JWT handshake auth, match room isolation, race-free sequence-based replay, automatic client reconnection, and 50-client load tests.
+> **Current Status:** Phase 6 complete — Real-time over-runs prediction system (`0-5`, `6-10`, `11+`), server-side locking, idempotent scoring (`10`/`3`/`0` points), live ranked leaderboard, and WebSocket broadcasts.
 
 ## Tech Stack
 
@@ -169,7 +169,7 @@ npm run test:backend
 npm test
 ```
 
-## Backend API Endpoints (Phases 2–4)
+## Backend API Endpoints (Phases 2–6)
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
@@ -182,6 +182,8 @@ npm test
 | `GET` | `/api/matches/:id` | Public | Match details by slug (e.g., `demo`) or MongoDB ObjectId |
 | `GET` | `/api/matches/:id/balls` | Public | Paginated ball-by-ball feed ordered by `seq` asc (`since`, `page`, `limit`) |
 | `POST` | `/api/matches/:id/simulate` | Bearer JWT (`admin`) | Start, stop, or restart ball simulation (`{ action, intervalMs? }`) |
+| `POST` | `/api/matches/:id/predictions` | Bearer JWT (`fan`) | Submit next-over run prediction (`{ innings, over, bucket }`) |
+| `GET` | `/api/matches/:id/leaderboard` | Public | Paginated ranked prediction leaderboard for a match |
 
 ### Demo Ball Simulator (Phase 4)
 
@@ -227,6 +229,14 @@ curl -X POST http://localhost:5000/api/matches/demo/simulate \
 - **Race-free replay:** Newly connected subscribers are registered synchronously in `replaying` mode before the MongoDB query runs. Live broadcasts arriving mid-replay are buffered, deduplicated against historical results, drained ascending by `seq`, and followed by `replay_complete` before switching to live delivery.
 - **Persistence first:** The simulator awaits `BallModel.create` and `MatchModel.updateOne` before scheduling non-blocking broadcasts via `setImmediate`.
 - **Client reconnection:** `frontend/src/lib/socket.ts` exports `createMatchSocketClient(...)` which tracks `lastSeq`, drops duplicates, and automatically updates `since` to `lastSeq` on every `reconnect_attempt`.
+
+### Predictions & Live Leaderboard (Phase 6)
+
+- **Buckets:** `0-5`, `6-10`, `11+` (0-indexed `over`, matching `Ball.over`).
+- **Scoring:** Exact bucket = **`10` pts**, adjacent bucket = **`3` pts**, opposite bucket = **`0` pts**.
+- **Locking:** Server-side only (never trusts client timestamps). Rejects submissions with HTTP `409` if the match isn't live, the innings finished, the over already started (by legal ball count or any persisted wide/no-ball), or the fan already predicted that over.
+- **Idempotency & restarts:** Unique compound index prevents duplicate predictions under concurrent requests; atomic `findOneAndUpdate` prevents double scoring; `cycleStartSeq` isolates predictions across demo simulator restarts.
+- **WebSocket events:** `prediction_update` (aggregated bucket counts), `prediction_status` (`locked` / `scored`), and `leaderboard` (live ranked standings after scoring).
 
 Example authentication flow:
 
