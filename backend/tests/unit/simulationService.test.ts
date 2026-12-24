@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as dbConfig from '../../src/config/db.js';
-import { BallModel, type IMatch, MatchModel } from '../../src/models/index.js';
+import { BallModel, type IMatch, MatchModel, PredictionModel } from '../../src/models/index.js';
 import {
   isSimulatorActive,
   reconcileMatchScoreboard,
@@ -200,6 +200,13 @@ const createInMemoryStore = (maxOvers = 1) => {
 describe('simulation service', () => {
   beforeEach(() => {
     vi.spyOn(dbConfig, 'isDatabaseConnected').mockReturnValue(true);
+    vi.spyOn(PredictionModel, 'updateMany').mockResolvedValue({
+      acknowledged: true,
+      modifiedCount: 0,
+    } as never);
+    vi.spyOn(PredictionModel, 'find').mockReturnValue({
+      lean: vi.fn().mockResolvedValue([]),
+    } as never);
   });
 
   afterEach(async () => {

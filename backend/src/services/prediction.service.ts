@@ -1,7 +1,10 @@
 import mongoose from 'mongoose';
 import { BallModel, type IPrediction, PredictionModel } from '../models/index.js';
 import type { PredictionBucket, PredictionOutcome } from '../simulation/predictions.js';
-import { broadcastPredictionUpdateAsync } from '../sockets/broadcaster.js';
+import {
+  broadcastPredictionStatusAsync,
+  broadcastPredictionUpdateAsync,
+} from '../sockets/broadcaster.js';
 import { ApiError } from '../utils/apiError.js';
 import type { SubmitPredictionBody } from '../validators/prediction.validator.js';
 import { assertDatabaseReady, getMatchById } from './match.service.js';
@@ -215,4 +218,46 @@ export const submitOverPrediction = async (
     }
     throw error;
   }
+};
+
+export const lockPredictionsForOver = async (
+  matchId: string,
+  cycleStartSeq: number,
+  innings: number,
+  over: number
+): Promise<number> => {
+  const normalizedMatchId = matchId.toLowerCase();
+  const result = await PredictionModel.updateMany(
+    {
+      matchId: normalizedMatchId,
+      cycleStartSeq,
+      innings,
+      over,
+      marketType: 'next_over_runs',
+      status: 'pending',
+    },
+    {
+      $set: {
+        status: 'locked',
+        lockedAt: new Date(),
+      },
+    }
+  );
+
+  const modifiedCount = result.modifiedCount ?? 0;
+  if (modifiedCount > 0) {
+    console.log(
+      `[pred] Locked ${modifiedCount} prediction(s) for "${normalizedMatchId}" innings=${innings} over=${over}`
+    );
+    broadcastPredictionStatusAsync(normalizedMatchId, {
+      type: 'prediction_status',
+      matchId: normalizedMatchId,
+      innings,
+      over,
+      status: 'locked',
+      affectedCount: modifiedCount,
+    });
+  }
+
+  return modifiedCount;
 };

@@ -11,6 +11,7 @@ import {
 } from '../models/index.js';
 import { broadcastBallAsync } from '../sockets/broadcaster.js';
 import type { SerializedBall } from './ball.service.js';
+import { lockPredictionsForOver } from './prediction.service.js';
 import { DEMO_SQUADS, generateDeliveryOutcome, type RngFn } from '../simulation/outcomes.js';
 import {
   applyDeliveryToInningsScore,
@@ -423,6 +424,14 @@ export const simulateNextBall = async (
 
   // Broadcast strictly AFTER MongoDB persistence finishes, non-blocking via setImmediate
   broadcastBallAsync(workingMatch.matchId, persistedBall);
+
+  // Automatically lock pending predictions as soon as the target over begins
+  try {
+    await lockPredictionsForOver(workingMatch.matchId, cycleStartSeq, innings, coordinates.over);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[pred] Lock warning for "${workingMatch.matchId}": ${message}`);
+  }
 
   console.log(
     `[sim] ${matchId} seq=${nextSeq} (${innings}.${coordinates.over}.${coordinates.ballInOver}) ${outcome.type} -> ${updatedInningsScore.runs}/${updatedInningsScore.wickets} (${updatedInningsScore.overs})`
