@@ -2,7 +2,7 @@
 
 **Krikbuzz Live** is a full-stack, real-time cricket platform built with a clean separation between frontend and backend services.
 
-> **Current Status:** Phase 4 complete — Realistic cricket ball simulator (`demo` match), live scoreboard & player stats engine, MongoDB persistence with strictly increasing `seq`, and admin-only simulation controls.
+> **Current Status:** Phase 5 complete — Real-time Socket.IO WebSocket delivery at `/ws`, JWT handshake auth, match room isolation, race-free sequence-based replay, automatic client reconnection, and 50-client load tests.
 
 ## Tech Stack
 
@@ -124,6 +124,11 @@ Backend environment variables (`backend/.env`):
 | `SIMULATOR_INTERVAL_MS` | `3000` | Delivery generation interval in milliseconds (default: 1 ball / 3 seconds) |
 | `SIMULATOR_LOCK_TTL_MS` | `10000` | MongoDB lease TTL preventing duplicate simulation across instances |
 | `SOCKET_CORS_ORIGIN` | `http://localhost:3000` | Allowed Socket.IO CORS origins |
+| `SOCKET_PATH` | `/ws` | Socket.IO / WebSocket endpoint path |
+| `SOCKET_REQUIRE_AUTH` | `true` | Require valid Bearer JWT on WebSocket handshake |
+| `SOCKET_PING_INTERVAL_MS` | `25000` | Heartbeat ping interval (ms) |
+| `SOCKET_PING_TIMEOUT_MS` | `10000` | Heartbeat timeout before closing stale socket (ms) |
+| `SOCKET_MAX_BUFFER_SIZE` | `2000` | Per-client replay buffer cap to protect against stalled consumers |
 
 Generate a strong `JWT_SECRET`:
 
@@ -205,6 +210,23 @@ curl -X POST http://localhost:5000/api/matches/demo/simulate \
   -H "Content-Type: application/json" \
   -d '{"action":"restart","intervalMs":3000}'
 ```
+
+### Real-Time WebSocket Delivery (Phase 5)
+
+- **Endpoint:** Socket.IO server mounted on the Express HTTP server at path **`/ws`**.
+- **Subscription query:** `matchId=<id>&since=<seq>` (e.g., `?matchId=demo&since=12`).
+- **Authentication:** Pass JWT via `auth: { token }`, `Authorization: Bearer <token>`, or `?token=<jwt>` when `SOCKET_REQUIRE_AUTH=true`.
+- **Ball event payload (`ball` event):**
+  ```json
+  {
+    "type": "ball",
+    "seq": 13,
+    "data": { "id": "...", "matchId": "demo", "seq": 13, "innings": 1, "over": 2, "ballInOver": 1, "runs": { "batter": 4, "extras": 0, "total": 4 } }
+  }
+  ```
+- **Race-free replay:** Newly connected subscribers are registered synchronously in `replaying` mode before the MongoDB query runs. Live broadcasts arriving mid-replay are buffered, deduplicated against historical results, drained ascending by `seq`, and followed by `replay_complete` before switching to live delivery.
+- **Persistence first:** The simulator awaits `BallModel.create` and `MatchModel.updateOne` before scheduling non-blocking broadcasts via `setImmediate`.
+- **Client reconnection:** `frontend/src/lib/socket.ts` exports `createMatchSocketClient(...)` which tracks `lastSeq`, drops duplicates, and automatically updates `since` to `lastSeq` on every `reconnect_attempt`.
 
 Example authentication flow:
 
