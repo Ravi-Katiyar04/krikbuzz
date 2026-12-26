@@ -2,6 +2,7 @@ import type { SerializedBall } from '../services/ball.service.js';
 import { getSubscribersForMatch, unregisterSubscriber } from './roomRegistry.js';
 import type {
   BallEventMessage,
+  ChatMessageEventMessage,
   LeaderboardEventMessage,
   PredictionStatusMessage,
   PredictionUpdateMessage,
@@ -93,7 +94,8 @@ export const broadcastBallAsync = (matchId: string, ball: SerializedBall): void 
 type MatchBroadcastEvent =
   | { name: 'prediction_update'; payload: PredictionUpdateMessage }
   | { name: 'prediction_status'; payload: PredictionStatusMessage }
-  | { name: 'leaderboard'; payload: LeaderboardEventMessage };
+  | { name: 'leaderboard'; payload: LeaderboardEventMessage }
+  | { name: 'chat_message'; payload: ChatMessageEventMessage };
 
 const emitToMatchSubscribers = (matchId: string, event: MatchBroadcastEvent): number => {
   const subscribers = getSubscribersForMatch(matchId);
@@ -109,8 +111,10 @@ const emitToMatchSubscribers = (matchId: string, event: MatchBroadcastEvent): nu
         subscriber.socket.emit('prediction_update', event.payload);
       } else if (event.name === 'prediction_status') {
         subscriber.socket.emit('prediction_status', event.payload);
-      } else {
+      } else if (event.name === 'leaderboard') {
         subscriber.socket.emit('leaderboard', event.payload);
+      } else {
+        subscriber.socket.emit('chat_message', event.payload);
       }
       delivered += 1;
     } catch (error) {
@@ -148,5 +152,17 @@ export const broadcastLeaderboardAsync = (
 ): void => {
   setImmediate(() => {
     emitToMatchSubscribers(matchId, { name: 'leaderboard', payload });
+  });
+};
+
+export const broadcastChatMessageAsync = (
+  matchId: string,
+  payload: ChatMessageEventMessage
+): void => {
+  setImmediate(() => {
+    const delivered = emitToMatchSubscribers(matchId, { name: 'chat_message', payload });
+    if (delivered > 0) {
+      console.log(`[ws] Broadcast chat_message match="${matchId}" (delivered=${delivered})`);
+    }
   });
 };

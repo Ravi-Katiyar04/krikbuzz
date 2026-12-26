@@ -5,6 +5,7 @@ import {
   type IChatMessage,
   UserModel,
 } from '../models/index.js';
+import { broadcastChatMessageAsync } from '../sockets/broadcaster.js';
 import { ApiError } from '../utils/apiError.js';
 import type { ListChatQuery, SendChatBody } from '../validators/chat.validator.js';
 import { assertDatabaseReady, getMatchById } from './match.service.js';
@@ -74,7 +75,15 @@ export const sendChatMessage = async (
     ? created.toObject()
     : created) as unknown as IChatMessage & { _id: unknown };
 
-  return serializeChatMessage(rawObj);
+  const serialized = serializeChatMessage(rawObj);
+
+  broadcastChatMessageAsync(match.matchId, {
+    type: 'chat_message',
+    matchId: match.matchId,
+    data: serialized,
+  });
+
+  return serialized;
 };
 
 export const getRecentChatMessages = async (

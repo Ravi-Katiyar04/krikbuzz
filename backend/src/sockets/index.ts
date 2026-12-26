@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { env } from '../config/env.js';
+import { getRecentChatMessages } from '../services/chat.service.js';
 import { createSocketAuthMiddleware } from './auth.js';
 import { type MissedBallsFetcher, subscribeWithReplay } from './replay.js';
 import {
@@ -102,6 +103,42 @@ export const initializeSocketServer = (
         unregisterSubscriber(socket, matchId);
         console.log(`[ws] Unsubscribed socket=${socket.id} from match="${matchId}"`);
       }
+    });
+
+    socket.on('get_chat_history', (payload) => {
+      const matchId = normalizeMatchId(payload?.matchId);
+      if (!matchId) {
+        socket.emit('error_event', {
+          type: 'error',
+          code: 'INVALID_MATCH_ID',
+          message: 'A valid matchId is required to fetch chat history',
+        });
+        return;
+      }
+      const limit =
+        typeof payload?.limit === 'number' && Number.isInteger(payload.limit)
+          ? Math.min(100, Math.max(1, payload.limit))
+          : 50;
+      const since =
+        typeof payload?.since === 'string' && !Number.isNaN(Date.parse(payload.since))
+          ? payload.since
+          : undefined;
+
+      void getRecentChatMessages(matchId, { limit, since })
+        .then((history) => {
+          socket.emit('chat_history', {
+            type: 'chat_history',
+            matchId: history.matchId,
+            data: history.data,
+          });
+        })
+        .catch(() => {
+          socket.emit('error_event', {
+            type: 'error',
+            code: 'CHAT_HISTORY_FAILED',
+            message: 'Failed to load chat history',
+          });
+        });
     });
 
     socket.on('ping_event', () => {

@@ -1,5 +1,6 @@
 import type { UserRole } from '../models/index.js';
 import type { SerializedBall } from '../services/ball.service.js';
+import type { SerializedChatMessage } from '../services/chat.service.js';
 import type { PredictionBucket } from '../simulation/predictions.js';
 
 export interface BallEventMessage {
@@ -47,6 +48,18 @@ export interface LeaderboardEventMessage {
   updatedAt: string;
 }
 
+export interface ChatMessageEventMessage {
+  type: 'chat_message';
+  matchId: string;
+  data: SerializedChatMessage;
+}
+
+export interface ChatHistoryEventMessage {
+  type: 'chat_history';
+  matchId: string;
+  data: SerializedChatMessage[];
+}
+
 export interface ReplayCompleteMessage {
   type: 'replay_complete';
   matchId: string;
@@ -83,6 +96,8 @@ export interface ServerToClientEvents {
   prediction_update: (message: PredictionUpdateMessage) => void;
   prediction_status: (message: PredictionStatusMessage) => void;
   leaderboard: (message: LeaderboardEventMessage) => void;
+  chat_message: (message: ChatMessageEventMessage) => void;
+  chat_history: (message: ChatHistoryEventMessage) => void;
   error_event: (message: SocketErrorMessage) => void;
   pong_event: (message: SocketPongMessage) => void;
 }
@@ -90,5 +105,6 @@ export interface ServerToClientEvents {
 export interface ClientToServerEvents {
   subscribe: (payload: SubscribePayload) => void;
   unsubscribe: (payload: { matchId: string }) => void;
+  get_chat_history: (payload: { matchId: string; since?: string; limit?: number }) => void;
   ping_event: () => void;
 }
