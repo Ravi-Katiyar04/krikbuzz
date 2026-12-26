@@ -46,19 +46,45 @@ const startServer = async (): Promise<void> => {
     );
   });
 
-  const shutdown = (signal: string): void => {
+  let shuttingDown = false;
+  const shutdown = async (signal: string): Promise<void> => {
+    if (shuttingDown) {
+      return;
+    }
+    shuttingDown = true;
     console.log(`[server] Received ${signal}. Shutting down gracefully...`);
-    void closeSocketServer(io).finally(() => {
-      httpServer.close(async () => {
-        await stopAllSimulators();
-        await disconnectDatabase();
-        process.exit(0);
+
+    const forceExitTimer = setTimeout(() => {
+      console.error('[server] Forced exit after shutdown timeout');
+      process.exit(1);
+    }, 10_000);
+    forceExitTimer.unref();
+
+    try {
+      await stopAllSimulators();
+      await closeSocketServer(io);
+      await new Promise<void>((resolve) => {
+        httpServer.close(() => resolve());
       });
-    });
+      await disconnectDatabase();
+      clearTimeout(forceExitTimer);
+      process.exit(0);
+    } catch (error) {
+      console.error('[server] Error during graceful shutdown:', error);
+      clearTimeout(forceExitTimer);
+      process.exit(1);
+    }
   };
 
-  process.on('SIGINT', () => shutdown('SIGINT'));
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('unhandledRejection', (reason) => {
+    console.error('[server] Unhandled promise rejection:', reason);
+  });
+  process.on('uncaughtException', (error) => {
+    console.error('[server] Uncaught exception:', error);
+    void shutdown('uncaughtException');
+  });
 };
 
 startServer().catch((error) => {

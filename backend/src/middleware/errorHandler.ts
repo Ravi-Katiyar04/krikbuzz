@@ -98,6 +98,16 @@ export const errorHandler = (
   }
 
   const bodyError = err as BodyParserError;
+  if (bodyError.type === 'entity.too.large' || bodyError.status === 413) {
+    res.status(413).json({
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request body exceeds the maximum allowed size',
+      },
+    });
+    return;
+  }
+
   if (bodyError.type === 'entity.parse.failed' || bodyError.status === 400) {
     res.status(400).json({
       error: {

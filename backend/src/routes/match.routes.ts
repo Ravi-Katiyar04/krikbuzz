@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { env } from '../config/env.js';
 import { askMatchHandler } from '../controllers/ask.controller.js';
 import { getChatHistoryHandler, sendChatMessageHandler } from '../controllers/chat.controller.js';
 import {
@@ -11,6 +12,7 @@ import {
   getLeaderboardHandler,
   submitPredictionHandler,
 } from '../controllers/prediction.controller.js';
+import { createSlidingWindowRateLimiter } from '../middleware/apiRateLimit.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { chatRateLimit } from '../middleware/chatRateLimit.js';
 import { validate } from '../middleware/validate.js';
@@ -27,6 +29,13 @@ import {
   leaderboardQuerySchema,
   submitPredictionBodySchema,
 } from '../validators/prediction.validator.js';
+
+export const askRateLimiter = createSlidingWindowRateLimiter({
+  keyPrefix: 'ask',
+  maxRequests: env.askRateLimitMax,
+  windowMs: env.askRateLimitWindowMs,
+  message: 'Too many Ask the Match questions. Please wait a moment and try again.',
+});
 
 const matchRouter = Router();
 
@@ -82,6 +91,7 @@ matchRouter.post(
 
 matchRouter.post(
   '/:id/ask',
+  askRateLimiter.middleware,
   validate({ params: matchIdParamSchema, body: askMatchBodySchema }),
   asyncHandler(askMatchHandler)
 );

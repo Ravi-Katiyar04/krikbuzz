@@ -28,10 +28,12 @@ const parseBoolean = (value: string | undefined, fallback: boolean): boolean => 
   return value.toLowerCase() === 'true' || value === '1';
 };
 
+const clientOrigins = parseOrigins(process.env.CLIENT_ORIGIN, 'http://localhost:3000');
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: parsePositiveInt(process.env.PORT, 5000, 65535),
-  clientOrigins: parseOrigins(process.env.CLIENT_ORIGIN, 'http://localhost:3000'),
+  clientOrigins,
   mongodbUri: process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/krikbuzz_live',
   mongodbDbName: process.env.MONGODB_DB_NAME || undefined,
   mongodbServerSelectionTimeoutMs: parsePositiveInt(
@@ -41,7 +43,10 @@ export const env = {
   ),
   mongodbMaxPoolSize: parsePositiveInt(process.env.MONGODB_MAX_POOL_SIZE, 10, 100),
   mongodbAutoSeed: parseBoolean(process.env.MONGODB_AUTO_SEED, false),
-  socketCorsOrigins: parseOrigins(process.env.SOCKET_CORS_ORIGIN, 'http://localhost:3000'),
+  socketCorsOrigins:
+    process.env.SOCKET_CORS_ORIGIN && process.env.SOCKET_CORS_ORIGIN.trim().length > 0
+      ? parseOrigins(process.env.SOCKET_CORS_ORIGIN, 'http://localhost:3000')
+      : clientOrigins,
   socketPath: process.env.SOCKET_PATH ?? '/ws',
   socketRequireAuth: parseBoolean(process.env.SOCKET_REQUIRE_AUTH, true),
   socketPingIntervalMs: Math.max(
@@ -74,6 +79,21 @@ export const env = {
   chatRateLimitWindowMs: Math.max(
     1000,
     parsePositiveInt(process.env.CHAT_RATE_LIMIT_WINDOW_MS, 10000, 300000)
+  ),
+  apiRateLimitMax: parsePositiveInt(process.env.API_RATE_LIMIT_MAX, 200, 5000),
+  apiRateLimitWindowMs: Math.max(
+    1000,
+    parsePositiveInt(process.env.API_RATE_LIMIT_WINDOW_MS, 60000, 600000)
+  ),
+  authRateLimitMax: parsePositiveInt(process.env.AUTH_RATE_LIMIT_MAX, 25, 500),
+  authRateLimitWindowMs: Math.max(
+    1000,
+    parsePositiveInt(process.env.AUTH_RATE_LIMIT_WINDOW_MS, 900000, 3600000)
+  ),
+  askRateLimitMax: parsePositiveInt(process.env.ASK_RATE_LIMIT_MAX, 20, 500),
+  askRateLimitWindowMs: Math.max(
+    1000,
+    parsePositiveInt(process.env.ASK_RATE_LIMIT_WINDOW_MS, 60000, 600000)
   ),
   geminiApiKey: process.env.GEMINI_API_KEY ?? '',
   geminiModel: process.env.GEMINI_MODEL ?? 'gemini-2.5-flash',
