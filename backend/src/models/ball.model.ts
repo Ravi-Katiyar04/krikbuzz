@@ -1,6 +1,7 @@
 import mongoose, { type HydratedDocument, type Model, Schema, type Types } from 'mongoose';
 
 export type ExtrasType = 'none' | 'wide' | 'no_ball' | 'bye' | 'leg_bye' | 'penalty';
+export type BallCommentarySource = 'placeholder' | 'gemini' | 'fallback';
 export type WicketKind =
   'bowled' | 'caught' | 'lbw' | 'run_out' | 'stumped' | 'hit_wicket' | 'retired_out';
 
@@ -38,6 +39,8 @@ export interface IBall {
   isWicket: boolean;
   wicket?: WicketInfo;
   commentary: string;
+  commentarySource?: BallCommentarySource;
+  commentaryGeneratedAt?: Date;
   scoreAfter: ScoreSnapshot;
   timestamp: Date;
   createdAt: Date;
@@ -169,6 +172,14 @@ const ballSchema = new Schema<IBall>(
       required: true,
       trim: true,
       maxlength: 500,
+    },
+    commentarySource: {
+      type: String,
+      enum: ['placeholder', 'gemini', 'fallback'],
+      default: 'placeholder',
+    },
+    commentaryGeneratedAt: {
+      type: Date,
     },
     scoreAfter: {
       type: scoreSnapshotSchema,

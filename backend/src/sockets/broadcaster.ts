@@ -3,6 +3,7 @@ import { getSubscribersForMatch, unregisterSubscriber } from './roomRegistry.js'
 import type {
   BallEventMessage,
   ChatMessageEventMessage,
+  CommentaryUpdateEventMessage,
   LeaderboardEventMessage,
   PredictionStatusMessage,
   PredictionUpdateMessage,
@@ -95,7 +96,8 @@ type MatchBroadcastEvent =
   | { name: 'prediction_update'; payload: PredictionUpdateMessage }
   | { name: 'prediction_status'; payload: PredictionStatusMessage }
   | { name: 'leaderboard'; payload: LeaderboardEventMessage }
-  | { name: 'chat_message'; payload: ChatMessageEventMessage };
+  | { name: 'chat_message'; payload: ChatMessageEventMessage }
+  | { name: 'commentary_update'; payload: CommentaryUpdateEventMessage };
 
 const emitToMatchSubscribers = (matchId: string, event: MatchBroadcastEvent): number => {
   const subscribers = getSubscribersForMatch(matchId);
@@ -113,8 +115,10 @@ const emitToMatchSubscribers = (matchId: string, event: MatchBroadcastEvent): nu
         subscriber.socket.emit('prediction_status', event.payload);
       } else if (event.name === 'leaderboard') {
         subscriber.socket.emit('leaderboard', event.payload);
-      } else {
+      } else if (event.name === 'chat_message') {
         subscriber.socket.emit('chat_message', event.payload);
+      } else {
+        subscriber.socket.emit('commentary_update', event.payload);
       }
       delivered += 1;
     } catch (error) {
@@ -164,5 +168,14 @@ export const broadcastChatMessageAsync = (
     if (delivered > 0) {
       console.log(`[ws] Broadcast chat_message match="${matchId}" (delivered=${delivered})`);
     }
+  });
+};
+
+export const broadcastCommentaryUpdateAsync = (
+  matchId: string,
+  payload: CommentaryUpdateEventMessage
+): void => {
+  setImmediate(() => {
+    emitToMatchSubscribers(matchId, { name: 'commentary_update', payload });
   });
 };

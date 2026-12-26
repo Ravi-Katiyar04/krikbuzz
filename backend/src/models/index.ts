@@ -25,6 +25,7 @@ export {
   BallModel,
   type IBall,
   type BallDocument,
+  type BallCommentarySource,
   type BallRuns,
   type ExtrasType,
   type ScoreSnapshot,

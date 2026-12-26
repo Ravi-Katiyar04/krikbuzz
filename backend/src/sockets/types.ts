@@ -60,6 +60,14 @@ export interface ChatHistoryEventMessage {
   data: SerializedChatMessage[];
 }
 
+export interface CommentaryUpdateEventMessage {
+  type: 'commentary_update';
+  matchId: string;
+  seq: number;
+  commentary: string;
+  source: 'gemini' | 'fallback';
+}
+
 export interface ReplayCompleteMessage {
   type: 'replay_complete';
   matchId: string;
@@ -98,6 +106,7 @@ export interface ServerToClientEvents {
   leaderboard: (message: LeaderboardEventMessage) => void;
   chat_message: (message: ChatMessageEventMessage) => void;
   chat_history: (message: ChatHistoryEventMessage) => void;
+  commentary_update: (message: CommentaryUpdateEventMessage) => void;
   error_event: (message: SocketErrorMessage) => void;
   pong_event: (message: SocketPongMessage) => void;
 }

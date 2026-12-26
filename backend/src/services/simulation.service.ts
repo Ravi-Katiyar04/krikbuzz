@@ -11,6 +11,7 @@ import {
 } from '../models/index.js';
 import { broadcastBallAsync } from '../sockets/broadcaster.js';
 import type { SerializedBall } from './ball.service.js';
+import { enqueueBallCommentary } from './commentary.service.js';
 import { lockPredictionsForOver, scoreCompletedOverPredictions } from './prediction.service.js';
 import { DEMO_SQUADS, generateDeliveryOutcome, type RngFn } from '../simulation/outcomes.js';
 import {
@@ -424,6 +425,9 @@ export const simulateNextBall = async (
 
   // Broadcast strictly AFTER MongoDB persistence finishes, non-blocking via setImmediate
   broadcastBallAsync(workingMatch.matchId, persistedBall);
+
+  // Enqueue AI commentary asynchronously without blocking simulation or WebSocket delivery
+  enqueueBallCommentary(persistedBall);
 
   // Automatically lock pending predictions as soon as the target over begins
   try {
