@@ -1,0 +1,63 @@
+services:
+  - type: web
+    name: krikbuzz-live-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 5000
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: SOCKET_CORS_ORIGIN
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: krikbuzz_live
+      - key: MONGODB_AUTO_SEED
+        value: "true"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 1h
+      - key: BCRYPT_SALT_ROUNDS
+        value: "12"
+      - key: SIMULATOR_AUTO_START
+        value: "true"
+      - key: SIMULATOR_INTERVAL_MS
+        value: "3000"
+      - key: SIMULATOR_LOCK_TTL_MS
+        value: "10000"
+      - key: SOCKET_PATH
+        value: /ws
+      - key: SOCKET_REQUIRE_AUTH
+        value: "true"
+      - key: CHAT_RATE_LIMIT_MAX
+        value: "5"
+      - key: CHAT_RATE_LIMIT_WINDOW_MS
+        value: "10000"
+      - key: API_RATE_LIMIT_MAX
+        value: "200"
+      - key: API_RATE_LIMIT_WINDOW_MS
+        value: "60000"
+      - key: AUTH_RATE_LIMIT_MAX
+        value: "25"
+      - key: AUTH_RATE_LIMIT_WINDOW_MS
+        value: "900000"
+      - key: ASK_RATE_LIMIT_MAX
+        value: "20"
+      - key: ASK_RATE_LIMIT_WINDOW_MS
+        value: "60000"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_COMMENTARY_ENABLED
+        value: "true"
