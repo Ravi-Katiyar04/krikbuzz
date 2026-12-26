@@ -2,7 +2,7 @@
 
 **Krikbuzz Live** is a full-stack, real-time cricket platform built with a clean separation between frontend and backend services.
 
-> **Current Status:** Phase 7 complete — Real-time fan chat rooms, server-side sliding-window rate limiting (`5` msgs / `10s`), Gemini AI content moderation with prompt-injection safeguards & safe fallback, and WebSocket broadcasting.
+> **Current Status:** Phase 8 complete — Official Google GenAI SDK (`@google/genai`) integration, asynchronous AI ball-by-ball commentary with deterministic fallback, and database-grounded **Ask the Match** RAG API.
 
 ## Tech Stack
 
@@ -126,8 +126,12 @@ Backend environment variables (`backend/.env`):
 | `CHAT_RATE_LIMIT_MAX` | `5` | Max chat messages per user per sliding window |
 | `CHAT_RATE_LIMIT_WINDOW_MS` | `10000` | Chat rate-limit window duration in milliseconds |
 | `GEMINI_API_KEY` | *(optional)* | Gemini API key for AI chat moderation (never commit real keys; falls back safely if unset) |
-| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model used for chat moderation |
-| `GEMINI_MODERATION_TIMEOUT_MS` | `4000` | Request timeout before falling back to local safeguards |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model used for moderation, commentary, and Q&A |
+| `GEMINI_MODERATION_TIMEOUT_MS` | `4000` | Request timeout before falling back to local moderation safeguards |
+| `GEMINI_AI_TIMEOUT_MS` | `5000` | Timeout (ms) for commentary and Ask the Match requests |
+| `GEMINI_AI_MAX_RETRIES` | `1` | Retry count on transient `429`/5xx Gemini errors |
+| `GEMINI_COMMENTARY_ENABLED` | `true` (non-test) | Enable asynchronous background ball commentary generation |
+| `GEMINI_QA_CACHE_TTL_MS` | `15000` | Cache TTL (ms) for identical Ask the Match queries per `lastBallSeq` |
 | `SOCKET_CORS_ORIGIN` | `http://localhost:3000` | Allowed Socket.IO CORS origins |
 | `SOCKET_PATH` | `/ws` | Socket.IO / WebSocket endpoint path |
 | `SOCKET_REQUIRE_AUTH` | `true` | Require valid Bearer JWT on WebSocket handshake |
@@ -174,7 +178,7 @@ npm run test:backend
 npm test
 ```
 
-## Backend API Endpoints (Phases 2–7)
+## Backend API Endpoints (Phases 2–8)
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
@@ -191,6 +195,7 @@ npm test
 | `GET` | `/api/matches/:id/leaderboard` | Public | Paginated ranked prediction leaderboard for a match |
 | `GET` | `/api/matches/:id/chat` | Public | Fetch recent approved chat history (`limit`, optional ISO `since`) |
 | `POST` | `/api/matches/:id/chat` | Bearer JWT | Send moderated fan chat message (`{ text }`; rate-limited 5 / 10s) |
+| `POST` | `/api/matches/:id/ask` | Public | Ask natural-language questions grounded strictly in MongoDB match data |
 
 ### Demo Ball Simulator (Phase 4)
 
@@ -251,6 +256,18 @@ curl -X POST http://localhost:5000/api/matches/demo/simulate \
 - **Moderation pipeline:** Sanitizes control/zero-width characters → deterministic pre-check against threats/hate/abuse (defeats prompt injection) → Gemini API classification via `x-goog-api-key` header with `<user_message_data>` delimiters & `4000ms` timeout → safe local fallback on timeout/error/unset key.
 - **Zero persistence of rejected content:** Blocked messages return HTTP `422 MESSAGE_REJECTED` and are **never** stored in MongoDB or broadcast.
 - **Real-time delivery:** Approved messages emit `chat_message` strictly to subscribers of that match room. Recent/missed history is available via `GET /api/matches/:id/chat?since=<ISO>&limit=50` or WebSocket `get_chat_history` → `chat_history`.
+
+### Gemini AI Commentary & Ask the Match (Phase 8)
+
+- **Official SDK:** Uses `@google/genai` (`backend/src/services/ai.service.ts`) with timeouts, controlled exponential-backoff retries on transient `429`/5xx errors, and bounded TTL caching.
+- **Async ball commentary:** After each delivery is stored and broadcast, `enqueueBallCommentary()` runs in the background (`setImmediate`), prevents duplicate generation via in-flight lock + `commentarySource` guard, falls back to deterministic commentary on failure, updates MongoDB, and emits `commentary_update` over WebSockets.
+- **Ask the Match (grounded RAG):**
+  ```bash
+  curl -X POST http://localhost:5000/api/matches/demo/ask \
+    -H "Content-Type: application/json" \
+    -d '{"question":"Who is the top scorer?"}'
+  ```
+  Retrieves actual MongoDB match stats + recent deliveries, refuses out-of-scope/missing facts explicitly (`"That information is not available in the match data."`), caches answers keyed by `lastBallSeq`, and falls back deterministically when Gemini is unavailable.
 
 Example authentication flow:
 
