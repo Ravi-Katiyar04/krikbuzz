@@ -2,9 +2,16 @@
 
 :root {
   color-scheme: dark;
+  --pitch-bg: #060a12;
 }
 
+html,
 body {
+  background-color: var(--pitch-bg);
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(16, 185, 129, 0.14), transparent 70%),
+    radial-gradient(ellipse 55% 35% at 95% 15%, rgba(56, 189, 248, 0.08), transparent 65%);
+  background-attachment: fixed;
   font-family:
     ui-sans-serif,
     system-ui,
@@ -15,4 +22,42 @@ body {
     'Helvetica Neue',
     Arial,
     sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes delivery-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-delivery-pop {
+  animation: delivery-pop 260ms ease-out both;
+}
+
+/* Subtle custom scrollbars for live feeds & chat */
+.feed-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.feed-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.feed-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+
+.feed-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
 }
