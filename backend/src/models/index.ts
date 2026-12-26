@@ -42,4 +42,6 @@ export {
   ChatMessageModel,
   type IChatMessage,
   type ChatMessageDocument,
+  type ChatModerationSource,
+  type ChatModerationStatus,
 } from './chatMessage.model.js';

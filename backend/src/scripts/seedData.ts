@@ -343,7 +343,11 @@ export const seedDemoData = async (): Promise<{
         match: match._id,
         matchId: DEMO_MATCH_ID,
         user: primaryUser._id,
+        username: primaryUser.name,
+        handle: primaryUser.handle,
         message: 'Great start from India in the powerplay!',
+        moderationStatus: 'approved',
+        moderationSource: 'fallback',
         isPinned: true,
       },
     ]);

@@ -108,9 +108,12 @@ describe('Mongoose models and indexes', () => {
       match: matchId,
       matchId: DEMO_MATCH_ID,
       user: userId,
+      username: 'Test Fan',
+      handle: 'test_fan',
       message: 'What a shot!',
     });
     expect(chat.validateSync()).toBeUndefined();
+    expect(chat.moderationStatus).toBe('approved');
 
     expect(
       PredictionModel.schema
