@@ -47,6 +47,18 @@ export class ApiError extends Error {
     return new ApiError(409, message, { code: 'CONFLICT', details });
   }
 
+  static unprocessableEntity(
+    message: string,
+    code = 'UNPROCESSABLE_ENTITY',
+    details?: ErrorDetail[]
+  ): ApiError {
+    return new ApiError(422, message, { code, details });
+  }
+
+  static tooManyRequests(message: string, code = 'RATE_LIMIT_EXCEEDED'): ApiError {
+    return new ApiError(429, message, { code });
+  }
+
   static serviceUnavailable(message = 'Database service is currently unavailable'): ApiError {
     return new ApiError(503, message, { code: 'SERVICE_UNAVAILABLE' });
   }
