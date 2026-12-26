@@ -81,6 +81,16 @@ export const env = {
     500,
     parsePositiveInt(process.env.GEMINI_MODERATION_TIMEOUT_MS, 4000, 15000)
   ),
+  geminiAiTimeoutMs: Math.max(500, parsePositiveInt(process.env.GEMINI_AI_TIMEOUT_MS, 5000, 30000)),
+  geminiAiMaxRetries: Math.min(3, Math.max(0, Number(process.env.GEMINI_AI_MAX_RETRIES ?? 1) || 0)),
+  geminiCommentaryEnabled: parseBoolean(
+    process.env.GEMINI_COMMENTARY_ENABLED,
+    (process.env.NODE_ENV ?? 'development') !== 'test'
+  ),
+  geminiQaCacheTtlMs: Math.max(
+    1000,
+    parsePositiveInt(process.env.GEMINI_QA_CACHE_TTL_MS, 15000, 300000)
+  ),
 } as const;
 
 export const getJwtSecret = (): string => {
