@@ -70,6 +70,17 @@ export const env = {
     3000,
     parsePositiveInt(process.env.SIMULATOR_LOCK_TTL_MS, 10000, 120000)
   ),
+  chatRateLimitMax: parsePositiveInt(process.env.CHAT_RATE_LIMIT_MAX, 5, 100),
+  chatRateLimitWindowMs: Math.max(
+    1000,
+    parsePositiveInt(process.env.CHAT_RATE_LIMIT_WINDOW_MS, 10000, 300000)
+  ),
+  geminiApiKey: process.env.GEMINI_API_KEY ?? '',
+  geminiModel: process.env.GEMINI_MODEL ?? 'gemini-2.5-flash',
+  geminiModerationTimeoutMs: Math.max(
+    500,
+    parsePositiveInt(process.env.GEMINI_MODERATION_TIMEOUT_MS, 4000, 15000)
+  ),
 } as const;
 
 export const getJwtSecret = (): string => {

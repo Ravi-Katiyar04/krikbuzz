@@ -11,6 +11,7 @@ import {
   submitPredictionHandler,
 } from '../controllers/prediction.controller.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { chatRateLimit } from '../middleware/chatRateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { listChatQuerySchema, sendChatBodySchema } from '../validators/chat.validator.js';
@@ -72,6 +73,7 @@ matchRouter.get(
 matchRouter.post(
   '/:id/chat',
   authenticate,
+  chatRateLimit,
   validate({ params: matchIdParamSchema, body: sendChatBodySchema }),
   asyncHandler(sendChatMessageHandler)
 );
