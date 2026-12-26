@@ -2,7 +2,7 @@
 
 **Krikbuzz Live** is a full-stack, real-time cricket platform built with a clean separation between frontend and backend services.
 
-> **Current Status:** Phase 6 complete — Real-time over-runs prediction system (`0-5`, `6-10`, `11+`), server-side locking, idempotent scoring (`10`/`3`/`0` points), live ranked leaderboard, and WebSocket broadcasts.
+> **Current Status:** Phase 7 complete — Real-time fan chat rooms, server-side sliding-window rate limiting (`5` msgs / `10s`), Gemini AI content moderation with prompt-injection safeguards & safe fallback, and WebSocket broadcasting.
 
 ## Tech Stack
 
@@ -123,6 +123,11 @@ Backend environment variables (`backend/.env`):
 | `SIMULATOR_AUTO_START` | `true` (non-test) | Automatically ensures and simulates the `demo` match when MongoDB connects |
 | `SIMULATOR_INTERVAL_MS` | `3000` | Delivery generation interval in milliseconds (default: 1 ball / 3 seconds) |
 | `SIMULATOR_LOCK_TTL_MS` | `10000` | MongoDB lease TTL preventing duplicate simulation across instances |
+| `CHAT_RATE_LIMIT_MAX` | `5` | Max chat messages per user per sliding window |
+| `CHAT_RATE_LIMIT_WINDOW_MS` | `10000` | Chat rate-limit window duration in milliseconds |
+| `GEMINI_API_KEY` | *(optional)* | Gemini API key for AI chat moderation (never commit real keys; falls back safely if unset) |
+| `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model used for chat moderation |
+| `GEMINI_MODERATION_TIMEOUT_MS` | `4000` | Request timeout before falling back to local safeguards |
 | `SOCKET_CORS_ORIGIN` | `http://localhost:3000` | Allowed Socket.IO CORS origins |
 | `SOCKET_PATH` | `/ws` | Socket.IO / WebSocket endpoint path |
 | `SOCKET_REQUIRE_AUTH` | `true` | Require valid Bearer JWT on WebSocket handshake |
@@ -169,7 +174,7 @@ npm run test:backend
 npm test
 ```
 
-## Backend API Endpoints (Phases 2–6)
+## Backend API Endpoints (Phases 2–7)
 
 | Method | Endpoint | Auth | Description |
 | --- | --- | --- | --- |
@@ -184,6 +189,8 @@ npm test
 | `POST` | `/api/matches/:id/simulate` | Bearer JWT (`admin`) | Start, stop, or restart ball simulation (`{ action, intervalMs? }`) |
 | `POST` | `/api/matches/:id/predictions` | Bearer JWT (`fan`) | Submit next-over run prediction (`{ innings, over, bucket }`) |
 | `GET` | `/api/matches/:id/leaderboard` | Public | Paginated ranked prediction leaderboard for a match |
+| `GET` | `/api/matches/:id/chat` | Public | Fetch recent approved chat history (`limit`, optional ISO `since`) |
+| `POST` | `/api/matches/:id/chat` | Bearer JWT | Send moderated fan chat message (`{ text }`; rate-limited 5 / 10s) |
 
 ### Demo Ball Simulator (Phase 4)
 
@@ -237,6 +244,13 @@ curl -X POST http://localhost:5000/api/matches/demo/simulate \
 - **Locking:** Server-side only (never trusts client timestamps). Rejects submissions with HTTP `409` if the match isn't live, the innings finished, the over already started (by legal ball count or any persisted wide/no-ball), or the fan already predicted that over.
 - **Idempotency & restarts:** Unique compound index prevents duplicate predictions under concurrent requests; atomic `findOneAndUpdate` prevents double scoring; `cycleStartSeq` isolates predictions across demo simulator restarts.
 - **WebSocket events:** `prediction_update` (aggregated bucket counts), `prediction_status` (`locked` / `scored`), and `leaderboard` (live ranked standings after scoring).
+
+### Fan Chat & AI Moderation (Phase 7)
+
+- **Rate limiting:** Sliding-window server-side limit of **5 messages per user per 10 seconds** (`429 RATE_LIMIT_EXCEEDED` with `Retry-After` header). Enforced before AI moderation so spammers cannot exhaust Gemini quota.
+- **Moderation pipeline:** Sanitizes control/zero-width characters → deterministic pre-check against threats/hate/abuse (defeats prompt injection) → Gemini API classification via `x-goog-api-key` header with `<user_message_data>` delimiters & `4000ms` timeout → safe local fallback on timeout/error/unset key.
+- **Zero persistence of rejected content:** Blocked messages return HTTP `422 MESSAGE_REJECTED` and are **never** stored in MongoDB or broadcast.
+- **Real-time delivery:** Approved messages emit `chat_message` strictly to subscribers of that match room. Recent/missed history is available via `GET /api/matches/:id/chat?since=<ISO>&limit=50` or WebSocket `get_chat_history` → `chat_history`.
 
 Example authentication flow:
 
