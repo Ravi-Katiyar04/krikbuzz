@@ -9,6 +9,7 @@ import { broadcastChatMessageAsync } from '../sockets/broadcaster.js';
 import { ApiError } from '../utils/apiError.js';
 import type { ListChatQuery, SendChatBody } from '../validators/chat.validator.js';
 import { assertDatabaseReady, getMatchById } from './match.service.js';
+import { moderateChatMessage } from './moderation.service.js';
 
 export interface SerializedChatMessage {
   id: string;
@@ -34,6 +35,7 @@ const serializeChatMessage = (doc: IChatMessage & { _id: unknown }): SerializedC
 
 export interface SendChatOptions {
   moderationSource?: ChatModerationSource;
+  skipModeration?: boolean;
 }
 
 export const sendChatMessage = async (
@@ -49,6 +51,19 @@ export const sendChatMessage = async (
   }
 
   const match = await getMatchById(matchIdentifier);
+
+  // Moderate BEFORE storing in MongoDB or broadcasting over WebSockets
+  let moderationSource: ChatModerationSource = options.moderationSource ?? 'fallback';
+  if (!options.skipModeration) {
+    const decision = await moderateChatMessage(input.text);
+    moderationSource = decision.source;
+    if (!decision.allowed) {
+      throw ApiError.unprocessableEntity(
+        'Message violates community guidelines and was not posted',
+        'MESSAGE_REJECTED'
+      );
+    }
+  }
 
   const user = (await UserModel.findById(userId)
     .select({ name: 1, handle: 1 })
@@ -66,7 +81,7 @@ export const sendChatMessage = async (
     ...(user.handle ? { handle: user.handle } : {}),
     message: input.text,
     moderationStatus: 'approved',
-    moderationSource: options.moderationSource ?? 'fallback',
+    moderationSource,
     isPinned: false,
     isHidden: false,
   });
