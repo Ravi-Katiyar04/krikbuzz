@@ -2,7 +2,7 @@
 
 **Krikbuzz Live** is a full-stack, real-time cricket platform built with a clean separation between frontend and backend services.
 
-> **Current Status:** Phase 8 complete — Official Google GenAI SDK (`@google/genai`) integration, asynchronous AI ball-by-ball commentary with deterministic fallback, and database-grounded **Ask the Match** RAG API.
+> **Current Status:** Phase 9 complete — Full-stack mobile-first **Krikbuzz Live** web application with Next.js 15, Tailwind CSS 4, React Query, Lucide icons, authentication, Live Match Centre, WebSocket sync, predictions, leaderboard, fan chat, and Ask the Match AI.
 
 ## Tech Stack
 
@@ -268,6 +268,17 @@ curl -X POST http://localhost:5000/api/matches/demo/simulate \
     -d '{"question":"Who is the top scorer?"}'
   ```
   Retrieves actual MongoDB match stats + recent deliveries, refuses out-of-scope/missing facts explicitly (`"That information is not available in the match data."`), caches answers keyed by `lastBallSeq`, and falls back deterministically when Gemini is unavailable.
+
+### Frontend Pages (Phase 9)
+
+| Route | Access | Features |
+| --- | --- | --- |
+| `/` | Public | Broadcast hero, live API health badge, matches directory |
+| `/matches/[id]` | Public (WS/chat/predict require login) | Live scoreboard, recent deliveries, AI commentary feed, batting/bowling scorecard, next-over predictions (`0-5`, `6-10`, `11+`), live leaderboard, moderated fan chat, and **Ask the Match** AI chat |
+| `/login` | Public | Email/password login form with JWT persistence |
+| `/signup` | Public | Fan registration with inline validation & auto-login |
+| `/profile` | Protected | User profile, role badge, and prediction statistics |
+| `/admin` | Protected (`admin`) | Ball simulator start/stop/restart console |
 
 Example authentication flow:
 
