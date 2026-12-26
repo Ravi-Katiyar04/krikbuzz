@@ -88,7 +88,6 @@ const chatMessageSchema = new Schema<IChatMessage>(
   }
 );
 
-chatMessageSchema.index({ matchId: 1, createdAt: 1 });
 chatMessageSchema.index({ matchId: 1, createdAt: -1 });
 chatMessageSchema.index({ match: 1, isPinned: -1, createdAt: -1 });
 chatMessageSchema.index({ user: 1, createdAt: -1 });
