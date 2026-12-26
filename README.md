@@ -2,7 +2,27 @@
 
 **Krikbuzz Live** is a full-stack, real-time cricket platform built with a clean separation between frontend and backend services.
 
-> **Current Status:** Phase 9 complete — Full-stack mobile-first **Krikbuzz Live** web application with Next.js 15, Tailwind CSS 4, React Query, Lucide icons, authentication, Live Match Centre, WebSocket sync, predictions, leaderboard, fan chat, and Ask the Match AI.
+> **Current Status:** Phase 10 complete — Hardened, tested (138 backend + 8 frontend tests, 50-client WS load benchmark), and deployment-ready (`render.yaml`, `frontend/vercel.json`, `backend/Dockerfile`, [`DEPLOYMENT.md`](./DEPLOYMENT.md), [`TEST_REPORT.md`](./TEST_REPORT.md)).
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+  User["Browser / Mobile Client\n(Next.js 15 + React Query)"]
+  Vercel["Vercel\n(Frontend SSR & Static Assets)"]
+  Render["Render Web Service\n(Express 5 API + Socket.IO /ws)"]
+  Sim["Demo Ball Simulator\n(1 ball / 3s + Mongo Lease Lock)"]
+  Mongo["MongoDB Atlas\n(Source of Truth)"]
+  Gemini["Google Gemini API\n(Moderation, Commentary, Q&A)"]
+
+  User -->|HTTPS| Vercel
+  User -->|REST + Bearer JWT| Render
+  User <-->|Persistent WebSocket /ws| Render
+  Sim -->|Persist seq first| Mongo
+  Sim -.->|Non-blocking emit| Render
+  Render <--> Mongo
+  Render -.->|Async / Timeout-guarded| Gemini
+```
 
 ## Tech Stack
 
@@ -132,12 +152,18 @@ Backend environment variables (`backend/.env`):
 | `GEMINI_AI_MAX_RETRIES` | `1` | Retry count on transient `429`/5xx Gemini errors |
 | `GEMINI_COMMENTARY_ENABLED` | `true` (non-test) | Enable asynchronous background ball commentary generation |
 | `GEMINI_QA_CACHE_TTL_MS` | `15000` | Cache TTL (ms) for identical Ask the Match queries per `lastBallSeq` |
-| `SOCKET_CORS_ORIGIN` | `http://localhost:3000` | Allowed Socket.IO CORS origins |
+| `SOCKET_CORS_ORIGIN` | *(defaults to `CLIENT_ORIGIN`)* | Allowed Socket.IO CORS origins |
 | `SOCKET_PATH` | `/ws` | Socket.IO / WebSocket endpoint path |
 | `SOCKET_REQUIRE_AUTH` | `true` | Require valid Bearer JWT on WebSocket handshake |
 | `SOCKET_PING_INTERVAL_MS` | `25000` | Heartbeat ping interval (ms) |
 | `SOCKET_PING_TIMEOUT_MS` | `10000` | Heartbeat timeout before closing stale socket (ms) |
 | `SOCKET_MAX_BUFFER_SIZE` | `2000` | Per-client replay buffer cap to protect against stalled consumers |
+| `API_RATE_LIMIT_MAX` | `200` | Max general `/api` requests per IP per window (health check excluded) |
+| `API_RATE_LIMIT_WINDOW_MS` | `60000` | General API rate-limit window (ms) |
+| `AUTH_RATE_LIMIT_MAX` | `25` | Max login/signup attempts per IP per window |
+| `AUTH_RATE_LIMIT_WINDOW_MS` | `900000` | Auth rate-limit window (15 min default) |
+| `ASK_RATE_LIMIT_MAX` | `20` | Max Ask the Match requests per IP per window |
+| `ASK_RATE_LIMIT_WINDOW_MS` | `60000` | Ask the Match rate-limit window (ms) |
 
 Generate a strong `JWT_SECRET`:
 
@@ -325,6 +351,13 @@ curl "http://localhost:5000/api/matches/demo/balls?since=8&limit=10"
 | `npm run typecheck` | Run TypeScript checks in both packages |
 | `npm run format` | Format source files with Prettier |
 | `npm run format:check` | Verify formatting with Prettier |
+
+## Deployment & Live Verification
+
+- Production deployment manifests are ready at [`render.yaml`](./render.yaml) (Render backend + WebSockets), [`backend/Dockerfile`](./backend/Dockerfile) (containerized option), and [`frontend/vercel.json`](./frontend/vercel.json) (Vercel frontend).
+- Step-by-step MongoDB Atlas, Render, Vercel, index-sync (`npm --prefix backend run db:sync-indexes`), and post-deployment smoke test instructions are in **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
+- Latest automated test, security, bundle-size, and 50-client load-test results are in **[TEST_REPORT.md](./TEST_REPORT.md)**.
+- **Live URLs:** *Pending cloud deployment (no Render/Vercel/MongoDB Atlas credentials are configured in this local environment).*
 
 ## Roadmap
 
