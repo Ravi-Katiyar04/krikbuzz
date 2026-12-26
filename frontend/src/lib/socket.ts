@@ -1,10 +1,11 @@
 import { io, type Socket } from 'socket.io-client';
 import { config } from './config';
+import type { Ball, ChatMessage, LeaderboardEntry, PredictionBucket } from './types';
 
 export interface BallEventPayload {
   type: 'ball';
   seq: number;
-  data: Record<string, unknown>;
+  data: Ball;
 }
 
 export interface ReplayCompletePayload {
@@ -15,15 +16,57 @@ export interface ReplayCompletePayload {
   replayedCount: number;
 }
 
+export interface CommentaryUpdatePayload {
+  type: 'commentary_update';
+  matchId: string;
+  seq: number;
+  commentary: string;
+  source: 'gemini' | 'fallback';
+}
+
+export interface PredictionUpdatePayload {
+  type: 'prediction_update';
+  matchId: string;
+  innings: number;
+  over: number;
+  totalPredictions: number;
+  bucketCounts: Record<PredictionBucket, number>;
+}
+
+export interface PredictionStatusPayload {
+  type: 'prediction_status';
+  matchId: string;
+  innings: number;
+  over: number;
+  status: 'locked' | 'scored';
+  affectedCount: number;
+  actualRuns?: number;
+  actualBucket?: PredictionBucket;
+}
+
+export interface LeaderboardEventPayload {
+  type: 'leaderboard';
+  matchId: string;
+  data: LeaderboardEntry[];
+  updatedAt: string;
+}
+
+export interface ChatMessageEventPayload {
+  type: 'chat_message';
+  matchId: string;
+  data: ChatMessage;
+}
+
+export interface ChatHistoryEventPayload {
+  type: 'chat_history';
+  matchId: string;
+  data: ChatMessage[];
+}
+
 export interface SocketErrorPayload {
   type: 'error';
   code: string;
   message: string;
-}
-
-export interface PongPayload {
-  type: 'pong';
-  timestamp: number;
 }
 
 export type ConnectionStatus =
@@ -32,11 +75,17 @@ export type ConnectionStatus =
 export interface MatchSocketOptions {
   matchId: string;
   initialSince?: number;
-  token?: string;
+  token?: string | null;
   url?: string;
   path?: string;
   onBall?: (event: BallEventPayload) => void;
   onReplayComplete?: (event: ReplayCompletePayload) => void;
+  onCommentaryUpdate?: (event: CommentaryUpdatePayload) => void;
+  onPredictionUpdate?: (event: PredictionUpdatePayload) => void;
+  onPredictionStatus?: (event: PredictionStatusPayload) => void;
+  onLeaderboard?: (event: LeaderboardEventPayload) => void;
+  onChatMessage?: (event: ChatMessageEventPayload) => void;
+  onChatHistory?: (event: ChatHistoryEventPayload) => void;
   onStatusChange?: (status: ConnectionStatus) => void;
   onSeqChange?: (lastSeq: number) => void;
   onError?: (error: { code: string; message: string }) => void;
@@ -45,6 +94,7 @@ export interface MatchSocketOptions {
 export interface MatchSocketClient {
   socket: Socket;
   getLastSeq: () => number;
+  requestChatHistory: (since?: string, limit?: number) => void;
   ping: () => void;
   disconnect: () => void;
 }
@@ -92,7 +142,6 @@ export const createMatchSocketClient = (options: MatchSocketOptions): MatchSocke
   });
 
   socket.io.on('reconnect_attempt', () => {
-    // Always resume from the latest sequence received so missed balls are replayed
     socket.io.opts.query = {
       matchId: options.matchId,
       since: String(lastSeq),
@@ -104,7 +153,6 @@ export const createMatchSocketClient = (options: MatchSocketOptions): MatchSocke
     if (!event || event.type !== 'ball' || !Number.isInteger(event.seq)) {
       return;
     }
-    // Client-side duplicate and out-of-order guard
     if (event.seq <= lastSeq) {
       return;
     }
@@ -119,6 +167,30 @@ export const createMatchSocketClient = (options: MatchSocketOptions): MatchSocke
       options.onSeqChange?.(lastSeq);
     }
     options.onReplayComplete?.(payload);
+  });
+
+  socket.on('commentary_update', (payload: CommentaryUpdatePayload) => {
+    options.onCommentaryUpdate?.(payload);
+  });
+
+  socket.on('prediction_update', (payload: PredictionUpdatePayload) => {
+    options.onPredictionUpdate?.(payload);
+  });
+
+  socket.on('prediction_status', (payload: PredictionStatusPayload) => {
+    options.onPredictionStatus?.(payload);
+  });
+
+  socket.on('leaderboard', (payload: LeaderboardEventPayload) => {
+    options.onLeaderboard?.(payload);
+  });
+
+  socket.on('chat_message', (payload: ChatMessageEventPayload) => {
+    options.onChatMessage?.(payload);
+  });
+
+  socket.on('chat_history', (payload: ChatHistoryEventPayload) => {
+    options.onChatHistory?.(payload);
   });
 
   socket.on('error_event', (err: SocketErrorPayload) => {
@@ -137,6 +209,11 @@ export const createMatchSocketClient = (options: MatchSocketOptions): MatchSocke
   return {
     socket,
     getLastSeq: () => lastSeq,
+    requestChatHistory: (since?: string, limit = 50) => {
+      if (socket.connected) {
+        socket.emit('get_chat_history', { matchId: options.matchId, since, limit });
+      }
+    },
     ping: () => {
       if (socket.connected) {
         socket.emit('ping_event');
