@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { askMatchHandler } from '../controllers/ask.controller.js';
 import { getChatHistoryHandler, sendChatMessageHandler } from '../controllers/chat.controller.js';
 import {
   getMatchBallsHandler,
@@ -14,6 +15,7 @@ import { authenticate, authorize } from '../middleware/auth.js';
 import { chatRateLimit } from '../middleware/chatRateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { askMatchBodySchema } from '../validators/ask.validator.js';
 import { listChatQuerySchema, sendChatBodySchema } from '../validators/chat.validator.js';
 import {
   listBallsQuerySchema,
@@ -76,6 +78,12 @@ matchRouter.post(
   chatRateLimit,
   validate({ params: matchIdParamSchema, body: sendChatBodySchema }),
   asyncHandler(sendChatMessageHandler)
+);
+
+matchRouter.post(
+  '/:id/ask',
+  validate({ params: matchIdParamSchema, body: askMatchBodySchema }),
+  asyncHandler(askMatchHandler)
 );
 
 export default matchRouter;
