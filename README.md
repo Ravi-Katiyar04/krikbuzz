@@ -143,8 +143,8 @@ Open http://localhost:3000 (or go straight to http://localhost:3000/matches/demo
 
 Signup always assigns the `fan` role for security.
 
-- **Seeded Admin Email:** `maya.demo@krikbuzz.live`
-- **Password:** Randomly generated on seed (no hardcoded password is stored in the repository).
+- **Seeded Admin Email:** `katiyarravi82877@gmail.com`
+- **Password:** `Katiyar@1212`
 
 To use admin features (`/admin` simulator controls), sign up with your own email at `/signup` and promote it in MongoDB:
 
