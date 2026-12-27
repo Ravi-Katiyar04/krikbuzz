@@ -17,7 +17,7 @@ const parseOrigins = (value: string | undefined, fallback: string): string[] => 
   const raw = value && value.trim().length > 0 ? value : fallback;
   return raw
     .split(',')
-    .map((origin) => origin.trim())
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 };
 
