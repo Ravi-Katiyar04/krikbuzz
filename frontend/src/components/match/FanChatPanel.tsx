@@ -91,9 +91,6 @@ export function FanChatPanel({
                 <div className="mb-0.5 flex items-baseline justify-between gap-2">
                   <span className="truncate text-xs font-semibold text-emerald-300">
                     {msg.username}
-                    {msg.handle && (
-                      <span className="ml-1 font-normal text-slate-500">@{msg.handle}</span>
-                    )}
                   </span>
                   <span className="shrink-0 text-[10px] tabular-nums text-slate-500">
                     {formatChatTime(msg.timestamp)}
