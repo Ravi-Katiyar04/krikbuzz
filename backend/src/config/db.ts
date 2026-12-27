@@ -1,5 +1,20 @@
+import dns from 'node:dns';
 import mongoose from 'mongoose';
 import { env } from './env.js';
+
+const LOOPBACK_DNS = new Set(['127.0.0.1', '::1', '0.0.0.0']);
+
+const ensureSrvDnsServers = (uri: string): void => {
+  if (!uri.startsWith('mongodb+srv://')) {
+    return;
+  }
+  const current = dns.getServers();
+  const onlyLoopback = current.length === 0 || current.every((server) => LOOPBACK_DNS.has(server));
+  if (onlyLoopback) {
+    dns.setServers(['8.8.8.8', '1.1.1.1']);
+    console.log('[db] Detected loopback-only Node DNS; using fallback resolvers for mongodb+srv');
+  }
+};
 
 let listenersRegistered = false;
 
@@ -44,6 +59,7 @@ export const connectDatabase = async (options?: {
   }
 
   try {
+    ensureSrvDnsServers(uri);
     await mongoose.connect(uri, {
       ...(dbName ? { dbName } : {}),
       serverSelectionTimeoutMS: env.mongodbServerSelectionTimeoutMs,
